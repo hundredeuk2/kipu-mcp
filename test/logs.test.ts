@@ -1,60 +1,61 @@
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { claudeProjectDirName, findMessage, listUserMessages } from "../src/core/logs.ts";
+import { ClaudeCodeLogs } from "../src/core/logs/claude-code.ts";
+import { SessionLogs } from "../src/core/logs/session-logs.ts";
 import { CLAUDE_SESSION, CODEX_SESSION, makeWorld } from "./helpers.ts";
 
 describe("Claude Code adapter (synthetic fixture)", () => {
   it("finds a message by session and uuid and tells who spoke", async () => {
     const { logs, root } = await makeWorld();
-    const user = await findMessage(logs, "claude-code", root, CLAUDE_SESSION, "u-1");
+    const user = await SessionLogs.fromEnv(logs).find("claude-code", root, CLAUDE_SESSION, "u-1");
     expect(user).toMatchObject({ status: "found", msg: { role: "user" } });
-    const assistant = await findMessage(logs, "claude-code", root, CLAUDE_SESSION, "a-1");
+    const assistant = await SessionLogs.fromEnv(logs).find("claude-code", root, CLAUDE_SESSION, "a-1");
     expect(assistant).toMatchObject({ status: "found", msg: { role: "assistant", text: "Toss로 진행하겠습니다." } });
     for (const id of ["t-1", "m-meta", "m-cmd", "s-1"]) {
-      expect(await findMessage(logs, "claude-code", root, CLAUDE_SESSION, id)).toMatchObject({ status: "found", msg: { role: "other" } });
+      expect(await SessionLogs.fromEnv(logs).find("claude-code", root, CLAUDE_SESSION, id)).toMatchObject({ status: "found", msg: { role: "other" } });
     }
-    expect(await findMessage(logs, "claude-code", root, CLAUDE_SESSION, "nope")).toEqual({ status: "not_found" });
-    expect(await findMessage(logs, "claude-code", root, "../../etc/passwd", "u-1")).toEqual({ status: "not_found" });
+    expect(await SessionLogs.fromEnv(logs).find("claude-code", root, CLAUDE_SESSION, "nope")).toEqual({ status: "not_found" });
+    expect(await SessionLogs.fromEnv(logs).find("claude-code", root, "../../etc/passwd", "u-1")).toEqual({ status: "not_found" });
   });
 
   it("lists only the person's messages from this repository, newest first", async () => {
     const { logs, root } = await makeWorld();
-    const r = await listUserMessages(logs, "claude-code", root);
+    const r = await SessionLogs.fromEnv(logs).list("claude-code", root);
     expect(r.status).toBe("ok");
     if (r.status !== "ok") return;
     expect(r.messages.map((m) => m.message)).toEqual(["u-3", "u-2", "u-1"]);
-    const other = await listUserMessages(logs, "claude-code", join(root, "..", "elsewhere"));
+    const other = await SessionLogs.fromEnv(logs).list("claude-code", join(root, "..", "elsewhere"));
     expect(other).toEqual({ status: "ok", messages: [] });
-    const filtered = await listUserMessages(logs, "claude-code", root, { contains: "만료  시간" });
+    const filtered = await SessionLogs.fromEnv(logs).list("claude-code", root, { contains: "만료  시간" });
     expect(filtered.status === "ok" && filtered.messages.map((m) => m.message)).toEqual(["u-2"]);
   });
 
   it("answers unavailable instead of failing", async () => {
     const { logs, root } = await makeWorld({ logs: false });
-    expect(await listUserMessages(logs, "claude-code", root)).toMatchObject({ status: "unavailable" });
-    expect(await findMessage(logs, "claude-code", root, CLAUDE_SESSION, "u-1")).toMatchObject({ status: "unavailable" });
+    expect(await SessionLogs.fromEnv(logs).list("claude-code", root)).toMatchObject({ status: "unavailable" });
+    expect(await SessionLogs.fromEnv(logs).find("claude-code", root, CLAUDE_SESSION, "u-1")).toMatchObject({ status: "unavailable" });
     // a file that is not JSON Lines at all
-    const dir = join(logs.claudeDir, "projects", claudeProjectDirName(root));
+    const dir = join(logs.claudeDir, "projects", ClaudeCodeLogs.projectDirName(root));
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, "bad.jsonl"), "<html>not a log</html>\n");
-    expect(await findMessage(logs, "claude-code", root, "bad", "u-1")).toMatchObject({ status: "unavailable" });
-    expect(await listUserMessages(logs, "claude-code", root)).toEqual({ status: "ok", messages: [] });
+    expect(await SessionLogs.fromEnv(logs).find("claude-code", root, "bad", "u-1")).toMatchObject({ status: "unavailable" });
+    expect(await SessionLogs.fromEnv(logs).list("claude-code", root)).toEqual({ status: "ok", messages: [] });
   });
 });
 
 describe("Codex adapter (synthetic fixture)", () => {
   it("finds a message by session and line", async () => {
     const { logs, root } = await makeWorld();
-    expect(await findMessage(logs, "codex", root, CODEX_SESSION, "line:3")).toMatchObject({ status: "found", msg: { role: "user", text: "캐시는 Redis 대신 메모리 LRU로 하자" } });
-    expect(await findMessage(logs, "codex", root, CODEX_SESSION, "line:5")).toMatchObject({ status: "found", msg: { role: "assistant" } });
-    expect(await findMessage(logs, "codex", root, CODEX_SESSION, "line:2")).toMatchObject({ status: "found", msg: { role: "other" } });
-    expect(await findMessage(logs, "codex", root, CODEX_SESSION, "line:99")).toEqual({ status: "not_found" });
+    expect(await SessionLogs.fromEnv(logs).find("codex", root, CODEX_SESSION, "line:3")).toMatchObject({ status: "found", msg: { role: "user", text: "캐시는 Redis 대신 메모리 LRU로 하자" } });
+    expect(await SessionLogs.fromEnv(logs).find("codex", root, CODEX_SESSION, "line:5")).toMatchObject({ status: "found", msg: { role: "assistant" } });
+    expect(await SessionLogs.fromEnv(logs).find("codex", root, CODEX_SESSION, "line:2")).toMatchObject({ status: "found", msg: { role: "other" } });
+    expect(await SessionLogs.fromEnv(logs).find("codex", root, CODEX_SESSION, "line:99")).toEqual({ status: "not_found" });
   });
 
   it("lists typed user messages for sessions whose cwd is inside the repository", async () => {
     const { logs, root } = await makeWorld();
-    const r = await listUserMessages(logs, "codex", root);
+    const r = await SessionLogs.fromEnv(logs).list("codex", root);
     expect(r.status === "ok" && r.messages.map((m) => [m.session, m.message])).toEqual([
       [CODEX_SESSION, "line:6"],
       [CODEX_SESSION, "line:3"],
@@ -64,7 +65,7 @@ describe("Codex adapter (synthetic fixture)", () => {
   it("skips torn lines appended by a running session", async () => {
     const { logs, root } = await makeWorld();
     await appendFile(join(logs.codexDir, "sessions", "2026", "11", "21", `rollout-2026-11-21T09-00-00-${CODEX_SESSION}.jsonl`), '{"timestamp": "2026-11-21T09:11');
-    const r = await listUserMessages(logs, "codex", root);
+    const r = await SessionLogs.fromEnv(logs).list("codex", root);
     expect(r.status === "ok" && r.messages.length).toBe(2);
   });
 });
@@ -72,7 +73,7 @@ describe("Codex adapter (synthetic fixture)", () => {
 // ── 194 follow-up: project boundary (F194-02) and unrecognized formats (F194-04) ──
 
 async function claudeSession(logs: { claudeDir: string }, cwd: string, session: string, lines: unknown[]) {
-  const dir = join(logs.claudeDir, "projects", claudeProjectDirName(cwd));
+  const dir = join(logs.claudeDir, "projects", ClaudeCodeLogs.projectDirName(cwd));
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, `${session}.jsonl`), lines.map((l) => (typeof l === "string" ? l : JSON.stringify(l))).join("\n") + "\n");
 }
@@ -90,24 +91,24 @@ describe("project boundary (194 F194-02)", () => {
     const { logs, root } = await makeWorld();
     await claudeSession(logs, `${root}-private`, "sib", [userLine("sib-u", "SIBLING_PRIVATE_CONTENT", `${root}-private`)]);
     await claudeSession(logs, join(root, "child"), "kid", [userLine("kid-u", "하위 폴더에서 한 말", join(root, "child"))]);
-    const r = await listUserMessages(logs, "claude-code", root);
+    const r = await SessionLogs.fromEnv(logs).list("claude-code", root);
     expect(r.status === "ok" && r.messages.map((m) => m.message)).toEqual(["kid-u", "u-3", "u-2", "u-1"]);
     expect(JSON.stringify(r)).not.toContain("SIBLING");
-    expect(await findMessage(logs, "claude-code", root, "sib", "sib-u")).toEqual({ status: "other_project" });
-    expect(await findMessage(logs, "claude-code", root, "kid", "kid-u")).toMatchObject({ status: "found", msg: { role: "user" } });
+    expect(await SessionLogs.fromEnv(logs).find("claude-code", root, "sib", "sib-u")).toEqual({ status: "other_project" });
+    expect(await SessionLogs.fromEnv(logs).find("claude-code", root, "kid", "kid-u")).toMatchObject({ status: "found", msg: { role: "user" } });
   });
 
   it("Codex lookups by id are limited to this project too", async () => {
     const { logs, root } = await makeWorld();
-    expect(await findMessage(logs, "codex", root, "33333333-cccc-4ddd-8eee-000000000003", "line:2")).toEqual({ status: "other_project" });
-    expect(await findMessage(logs, "codex", root, "44444444-0000-4000-8000-000000000004", "line:2")).toEqual({ status: "no_session" });
+    expect(await SessionLogs.fromEnv(logs).find("codex", root, "33333333-cccc-4ddd-8eee-000000000003", "line:2")).toEqual({ status: "other_project" });
+    expect(await SessionLogs.fromEnv(logs).find("codex", root, "44444444-0000-4000-8000-000000000004", "line:2")).toEqual({ status: "no_session" });
   });
 
   it("a session without a recorded cwd is left out and reported", async () => {
     const { logs, root } = await makeWorld({ logs: false });
     await claudeSession(logs, root, "nocwd", [userLine("n-u", "cwd가 없는 세션")]);
-    expect(await listUserMessages(logs, "claude-code", root)).toEqual({ status: "unavailable", reason: "1 session file(s) whose project could not be determined" });
-    expect(await findMessage(logs, "claude-code", root, "nocwd", "n-u")).toMatchObject({ status: "unavailable" });
+    expect(await SessionLogs.fromEnv(logs).list("claude-code", root)).toEqual({ status: "unavailable", reason: "1 session file(s) whose project could not be determined" });
+    expect(await SessionLogs.fromEnv(logs).find("claude-code", root, "nocwd", "n-u")).toMatchObject({ status: "unavailable" });
   });
 });
 
@@ -115,14 +116,14 @@ describe("unrecognized log formats (194 F194-04)", () => {
   it("parsed lines in no known shape are unavailable, not an empty list", async () => {
     const { logs, root } = await makeWorld({ logs: false });
     await claudeSession(logs, root, "newshape", [{ new_message_shape: "hello" }]);
-    expect(await listUserMessages(logs, "claude-code", root)).toEqual({ status: "unavailable", reason: "1 session file(s) in an unrecognized format" });
+    expect(await SessionLogs.fromEnv(logs).list("claude-code", root)).toEqual({ status: "unavailable", reason: "1 session file(s) in an unrecognized format" });
   });
 
   it("a summary-only session and a torn last line are normal", async () => {
     const { logs, root } = await makeWorld({ logs: false });
     await claudeSession(logs, root, "summary", [{ type: "summary", summary: "s", leafUuid: "x" }]);
     await claudeSession(logs, root, "torn", [userLine("t-u", "잘린 줄 앞의 메시지", root), '{"type":"user","uuid":"t-2","mess']);
-    const r = await listUserMessages(logs, "claude-code", root);
+    const r = await SessionLogs.fromEnv(logs).list("claude-code", root);
     expect(r).toMatchObject({ status: "ok", messages: [{ message: "t-u" }] });
     expect("skipped" in r).toBe(false);
   });
@@ -133,9 +134,9 @@ describe("unrecognized log formats (194 F194-04)", () => {
     const day = join(logs.codexDir, "sessions", "2026", "11", "23");
     await mkdir(day, { recursive: true });
     await writeFile(join(day, "rollout-2026-11-23T00-00-00-55555555-0000-4000-8000-000000000005.jsonl"), '{"kind":"thread","v":2}\n{"kind":"turn"}\n');
-    const claude = await listUserMessages(logs, "claude-code", root);
+    const claude = await SessionLogs.fromEnv(logs).list("claude-code", root);
     expect(claude).toMatchObject({ status: "ok", skipped: "1 session file(s) in an unrecognized format" });
-    const codex = await listUserMessages(logs, "codex", root);
+    const codex = await SessionLogs.fromEnv(logs).list("codex", root);
     expect(codex).toMatchObject({ status: "ok", skipped: "1 session file(s) in an unrecognized format" });
     expect(codex.status === "ok" && codex.messages).toHaveLength(2);
   });

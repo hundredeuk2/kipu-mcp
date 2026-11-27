@@ -10,7 +10,7 @@
 
 import { Ledger, resolveRoot, type LogEnv, PRODUCT_NAME } from "../core/index.ts";
 import { readWorkCommits } from "../core/activity.ts";
-import { closedWithOldNext } from "../core/freshness.ts";
+import { FreshnessPolicy } from "../core/freshness.ts";
 import { hookStateDir, readSessionState, sessionId, writeSessionState } from "./state.ts";
 
 export interface StopHookInput {
@@ -66,7 +66,7 @@ export async function stopHook(input: StopHookInput): Promise<string> {
       const count = `${n} commit${n > 1 ? "s" : ""}`;
       if (!w) lines.push(`- ${id}: ${count}, no such work (create it or fix the trailer)`);
       else if (!written(id)) lines.push(`- ${id}: ${count}, record not updated this session`);
-      else if (closedWithOldNext(w)) lines.push(`- ${id}: closed with its old next action (update or clear it)`);
+      else if (new FreshnessPolicy().has(w, "closed_with_old_next")) lines.push(`- ${id}: closed with its old next action (update or clear it)`);
     }
 
     await writeSessionState(dir, session, { ...state, reminded: [...reminded, ...fresh.map((c) => c.sha)] });

@@ -8,7 +8,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveRoot } from "../src/core/context.ts";
 import { Ledger, LedgerError } from "../src/core/ledger.ts";
-import { claudeProjectDirName, findMessage, listUserMessages, type LogEnv } from "../src/core/logs.ts";
+import { ClaudeCodeLogs } from "../src/core/logs/claude-code.ts";
+import { SessionLogs } from "../src/core/logs/session-logs.ts";
+import type { LogEnv } from "../src/core/logs/session-log.ts";
 import { gitCommonDir, projectScope } from "../src/core/scope.ts";
 import { sessionStartHook } from "../src/hook/session-start.ts";
 import { ENV_ROOT, STORE_DIR } from "../src/name.ts";
@@ -50,7 +52,7 @@ async function makeRepos(): Promise<Repos> {
 }
 
 async function claudeSession(logs: LogEnv, cwd: string, session: string, uuid: string, text: string) {
-  const dir = join(logs.claudeDir, "projects", claudeProjectDirName(cwd));
+  const dir = join(logs.claudeDir, "projects", ClaudeCodeLogs.projectDirName(cwd));
   await mkdir(dir, { recursive: true });
   const line = { type: "user", uuid, cwd, sessionId: session, timestamp: "2026-11-26T09:00:00.000Z", message: { role: "user", content: text } };
   await writeFile(join(dir, `${session}.jsonl`), `${JSON.stringify(line)}\n`);
@@ -134,16 +136,16 @@ describe("worktrees of one repository are one project (195 scope 1)", () => {
     await claudeSession(r.logs, r.sibling, "sib", "s-1", "SIBLING_PRIVATE");
     await codexSession(r.logs, r.wtB, "66666666-0000-4000-8000-000000000006", "codex in B");
     await codexSession(r.logs, r.sibling, "77777777-0000-4000-8000-000000000007", "SIBLING_PRIVATE codex");
-    const claude = await listUserMessages(r.logs, "claude-code", r.root);
+    const claude = await SessionLogs.fromEnv(r.logs).list("claude-code", r.root);
     expect(claude.status === "ok" && claude.messages.map((m) => m.message).sort()).toEqual(["wa-1", "wb-1"]);
-    const codex = await listUserMessages(r.logs, "codex", r.root);
+    const codex = await SessionLogs.fromEnv(r.logs).list("codex", r.root);
     expect(codex.status === "ok" && codex.messages.map((m) => m.text)).toEqual(["codex in B"]);
     expect(JSON.stringify([claude, codex])).not.toContain("SIBLING");
-    expect(await findMessage(r.logs, "claude-code", r.root, "wa", "wa-1")).toMatchObject({ status: "found", msg: { role: "user", cwd: r.wtA } });
-    expect(await findMessage(r.logs, "claude-code", r.root, "sib", "s-1")).toEqual({ status: "other_project" });
-    expect(await findMessage(r.logs, "codex", r.root, "77777777-0000-4000-8000-000000000007", "line:2")).toEqual({ status: "other_project" });
+    expect(await SessionLogs.fromEnv(r.logs).find("claude-code", r.root, "wa", "wa-1")).toMatchObject({ status: "found", msg: { role: "user", cwd: r.wtA } });
+    expect(await SessionLogs.fromEnv(r.logs).find("claude-code", r.root, "sib", "s-1")).toEqual({ status: "other_project" });
+    expect(await SessionLogs.fromEnv(r.logs).find("codex", r.root, "77777777-0000-4000-8000-000000000007", "line:2")).toEqual({ status: "other_project" });
     // the same holds with the ledger opened from a worktree path
-    expect(await findMessage(r.logs, "claude-code", r.wtB, "wa", "wa-1")).toMatchObject({ status: "found" });
+    expect(await SessionLogs.fromEnv(r.logs).find("claude-code", r.wtB, "wa", "wa-1")).toMatchObject({ status: "found" });
   });
 
   it("a worktree whose registration is stale still counts through its git common dir", async () => {
@@ -152,7 +154,7 @@ describe("worktrees of one repository are one project (195 scope 1)", () => {
     await writeFile(entry, "/nowhere/.git\n");
     expect(projectScope(r.root).roots).not.toContain(r.wtA);
     await claudeSession(r.logs, r.wtA, "wa", "wa-1", "A에서 한 말");
-    expect(await findMessage(r.logs, "claude-code", r.root, "wa", "wa-1")).toMatchObject({ status: "found" });
+    expect(await SessionLogs.fromEnv(r.logs).find("claude-code", r.root, "wa", "wa-1")).toMatchObject({ status: "found" });
   });
 
   it("the session-start hook in a worktree prints the main worktree's ledger", async () => {
@@ -316,8 +318,8 @@ describe("a separate repository below the root is another project (196 F196-01)"
     const listed = await ledger.findEvidence({});
     expect(listed.messages.map((m) => m.message)).toEqual(["src-1"]);
     expect(JSON.stringify(listed)).not.toContain("CHILD_REPO");
-    expect(await findMessage(logs, "claude-code", root, "child-claude", "c-1")).toEqual({ status: "other_project" });
-    expect(await findMessage(logs, "codex", root, "aaaaaaaa-0000-4000-8000-00000000000a", "line:2")).toEqual({ status: "other_project" });
+    expect(await SessionLogs.fromEnv(logs).find("claude-code", root, "child-claude", "c-1")).toEqual({ status: "other_project" });
+    expect(await SessionLogs.fromEnv(logs).find("codex", root, "aaaaaaaa-0000-4000-8000-00000000000a", "line:2")).toEqual({ status: "other_project" });
     for (const evidence of [
       { client: "claude-code", session: "child-claude", message: "c-1" },
       { client: "codex", session: "aaaaaaaa-0000-4000-8000-00000000000a", message: "line:2" },
@@ -353,8 +355,8 @@ describe("a separate repository below the root is another project (196 F196-01)"
     const sub = join(r.root, "vendor", "lib");
     expect(gitCommonDir(sub)).toBe(join(r.root, ".git", "modules", "vendor", "lib"));
     await claudeSession(r.logs, sub, "sub-claude", "sub-1", "SUBMODULE");
-    expect(await findMessage(r.logs, "claude-code", r.root, "sub-claude", "sub-1")).toEqual({ status: "other_project" });
-    const listed = await listUserMessages(r.logs, "claude-code", r.root);
+    expect(await SessionLogs.fromEnv(r.logs).find("claude-code", r.root, "sub-claude", "sub-1")).toEqual({ status: "other_project" });
+    const listed = await SessionLogs.fromEnv(r.logs).list("claude-code", r.root);
     expect(listed).toEqual({ status: "ok", messages: [] });
   });
 });
@@ -377,13 +379,13 @@ describe("path aliases do not hide sessions from the listing (196 F196-02)", () 
     await claudeSession(logs, join(link, "repo-private"), "alias-sib", "as-1", "ALIAS_SIBLING");
     await codexSession(logs, join(link, "wt"), "bbbbbbbb-0000-4000-8000-00000000000b", "codex 별칭 worktree");
     for (const ledgerRoot of [root, join(realDir, "repo")]) {
-      const claude = await listUserMessages(logs, "claude-code", ledgerRoot);
+      const claude = await SessionLogs.fromEnv(logs).list("claude-code", ledgerRoot);
       expect(claude.status === "ok" && claude.messages.map((m) => m.message).sort()).toEqual(["aw-1", "rw-1"]);
       for (const [session, message] of [["alias-wt", "aw-1"], ["real-wt", "rw-1"]] as const) {
-        expect(await findMessage(logs, "claude-code", ledgerRoot, session, message)).toMatchObject({ status: "found" });
+        expect(await SessionLogs.fromEnv(logs).find("claude-code", ledgerRoot, session, message)).toMatchObject({ status: "found" });
       }
-      expect(await findMessage(logs, "claude-code", ledgerRoot, "alias-sib", "as-1")).toEqual({ status: "other_project" });
-      const codex = await listUserMessages(logs, "codex", ledgerRoot);
+      expect(await SessionLogs.fromEnv(logs).find("claude-code", ledgerRoot, "alias-sib", "as-1")).toEqual({ status: "other_project" });
+      const codex = await SessionLogs.fromEnv(logs).list("codex", ledgerRoot);
       expect(codex.status === "ok" && codex.messages.map((m) => m.text)).toEqual(["codex 별칭 worktree"]);
     }
   });

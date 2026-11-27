@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseDocument } from "../src/core/frontmatter.ts";
 import { Ledger, LedgerError, READ_LIMITS } from "../src/core/ledger.ts";
-import { claudeProjectDirName } from "../src/core/logs.ts";
+import { ClaudeCodeLogs } from "../src/core/logs/claude-code.ts";
 import { STORE_DIR } from "../src/name.ts";
 import { CLAUDE_SESSION, CODEX_SESSION, makeWorld } from "./helpers.ts";
 
@@ -303,7 +303,7 @@ describe("provenance is re-checked on read (194 F194-03)", () => {
 describe("evidence from another project (194 F194-02)", () => {
   it("is refused even by explicit ids", async () => {
     const { ledger, logs, root } = await setup();
-    const dir = join(logs.claudeDir, "projects", claudeProjectDirName(`${root}-private`));
+    const dir = join(logs.claudeDir, "projects", ClaudeCodeLogs.projectDirName(`${root}-private`));
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, "sib.jsonl"), `${JSON.stringify({ type: "user", uuid: "sib-u", cwd: `${root}-private`, timestamp: "2026-11-25T00:00:00Z", message: { role: "user", content: "Toss로 가자" } })}\n`);
     const e = await refused(ledger.recordDecision({ ...agentDecision, decided_by: "user", evidence: [{ client: "claude-code", session: "sib", message: "sib-u" }] }, "cli"), "provenance_unverified");

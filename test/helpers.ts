@@ -5,7 +5,8 @@ import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { claudeProjectDirName, type LogEnv } from "../src/core/logs.ts";
+import { ClaudeCodeLogs } from "../src/core/logs/claude-code.ts";
+import type { LogEnv } from "../src/core/logs/session-log.ts";
 
 export const PKG_DIR = fileURLToPath(new URL("..", import.meta.url));
 export const FIXTURES = join(PKG_DIR, "test", "fixtures");
@@ -31,7 +32,7 @@ export async function makeWorld(opts: { logs?: boolean } = {}): Promise<World> {
   await mkdir(join(root, ".git"), { recursive: true });
   const logs: LogEnv = { claudeDir: join(base, "claude"), codexDir: join(base, "codex") };
   if (opts.logs !== false) {
-    const project = join(logs.claudeDir, "projects", claudeProjectDirName(root));
+    const project = join(logs.claudeDir, "projects", ClaudeCodeLogs.projectDirName(root));
     await mkdir(project, { recursive: true });
     await install("claude-session.jsonl", join(project, `${CLAUDE_SESSION}.jsonl`), root);
     const day = join(logs.codexDir, "sessions", "2026", "11", "21");

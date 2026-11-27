@@ -318,7 +318,7 @@ async function dispatch(ledger: Ledger, client: string, cmd: string, sub: string
       throw new UsageError("expected: evidence pick | evidence check");
     }
     case "stats": {
-      const usage = summarizeUsage(await readUsage(ledger.usageFile));
+      const usage = summarizeUsage(await ledger.usage());
       const snap = await ledger.load();
       const decisions = [...snap.decisions.values()];
       const records = {

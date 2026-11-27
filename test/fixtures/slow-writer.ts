@@ -2,28 +2,37 @@
 // usage: node slow-writer.ts <root> <label> <delayMs> <decisionToSupersede>
 // With delayMs > 0, the first work read and the first decision read each stall for delayMs while the
 // lock is held, and "locked:<kind>" is printed when the stall starts.
-import { Ledger, LedgerError } from "../../src/core/index.ts";
+import { Ledger, LedgerError, MarkdownRecordStore } from "../../src/core/index.ts";
 
 const [root, label, delay, oldId] = process.argv.slice(2) as [string, string, string, string];
 const delayMs = Number(delay);
-const ledger = new Ledger(root, { logs: { claudeDir: "/nonexistent", codexDir: "/nonexistent" } });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Reader = (id: string) => Promise<unknown>;
-const patchable = ledger as unknown as Record<"readWork" | "readDecision", Reader>;
-for (const [method, kind] of [["readWork", "work"], ["readDecision", "decision"]] as const) {
-  const original = patchable[method].bind(ledger);
-  let stalled = delayMs === 0;
-  patchable[method] = async (id: string) => {
-    const result = await original(id);
-    if (!stalled) {
-      stalled = true;
-      process.stdout.write(`locked:${kind}\n`);
-      await sleep(delayMs);
-    }
+/** The real store, except that its first work read and first decision read stall while the caller holds the lock. */
+class StallingStore extends MarkdownRecordStore {
+  #stalled = { work: delayMs === 0, decision: delayMs === 0 };
+
+  private async stall(kind: "work" | "decision") {
+    if (this.#stalled[kind]) return;
+    this.#stalled[kind] = true;
+    process.stdout.write(`locked:${kind}\n`);
+    await sleep(delayMs);
+  }
+
+  override async readWork(id: string) {
+    const result = await super.readWork(id);
+    await this.stall("work");
     return result;
-  };
+  }
+
+  override async readDecision(id: string) {
+    const result = await super.readDecision(id);
+    await this.stall("decision");
+    return result;
+  }
 }
+
+const ledger = new Ledger(root, { logs: { claudeDir: "/nonexistent", codexDir: "/nonexistent" } }, { store: new StallingStore(root) });
 
 const outcome = { work: "", supersede: "" };
 await Promise.all([

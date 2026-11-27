@@ -8,7 +8,7 @@
 
 import type { ActivityUnavailable } from "./activity.ts";
 import type { NeedsUpdateCode } from "./freshness.ts";
-import type { Provenance, WorkRecord, WorkStatus } from "./records.ts";
+import type { Provenance, WorkRecord, WorkStatus } from "./domain/records.ts";
 
 export const GOAL_GRAPH_VERSION = 1;
 export const GOAL_GRAPH_MINOR = 1;
