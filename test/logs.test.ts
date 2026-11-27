@@ -1,11 +1,14 @@
-import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { appendFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { promisify } from "node:util";
 import * as zlib from "node:zlib";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ClaudeCodeLogs } from "../src/core/logs/claude-code.ts";
 import { CodexLogs } from "../src/core/logs/codex.ts";
 import { SessionLogs } from "../src/core/logs/session-logs.ts";
-import { CLAUDE_SESSION, CODEX_SESSION, makeWorld } from "./helpers.ts";
+import { CLAUDE_SESSION, CODEX_SESSION, FIXTURES, makeWorld } from "./helpers.ts";
 
 describe("Claude Code adapter (synthetic fixture)", () => {
   it("finds a message by session and uuid and tells who spoke", async () => {
@@ -232,5 +235,12 @@ describe("Codex adapter: current rollout format", () => {
     const old = new OldNodeCodexLogs(logs.codexDir);
     expect(await old.find(root, packed, "line:3")).toEqual({ status: "unavailable", reason: "compressed codex sessions need Node 22.15 or newer" });
     expect(await old.list(root)).toEqual({ status: "unavailable", reason: "1 compressed session file(s) need Node 22.15 or newer" });
+  });
+
+  it("reading a long log keeps memory flat (nothing piles up per line)", async () => {
+    // 600,000 lines under a 48 MB heap: a reader that keeps anything per line runs out long before the end
+    const file = join(await mkdtemp(join(tmpdir(), "kipu-long-")), "long.jsonl");
+    const { stdout } = await promisify(execFile)(process.execPath, ["--max-old-space-size=48", join(FIXTURES, "long-log.ts"), file, "600000"]);
+    expect(stdout).toBe("600000");
   });
 });

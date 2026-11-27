@@ -144,20 +144,15 @@ export abstract class SessionLogSource {
   protected async *jsonLines(path: string): AsyncGenerator<{ n: number; obj: Record<string, unknown> | null }> {
     const file = createReadStream(path);
     const unzip = path.endsWith(".zst") ? (zlib as unknown as { createZstdDecompress(): Transform }).createZstdDecompress() : null;
-    // pipe() does not pass a read error on: hand it to the stream being read, so the loop below throws it
+    // readline's iterator throws its input's error; pipe() does not pass the file's error on to the decompressor,
+    // so hand it over, or an unreadable file would be an uncaught error that ends the process
     if (unzip) file.on("error", (e) => unzip.destroy(e));
     const input: Readable = unzip ? file.pipe(unzip) : file;
     input.setEncoding("utf8");
     const rl = createInterface({ input, crlfDelay: Infinity });
-    const failed = new Promise<never>((_, reject) => input.once("error", reject));
-    failed.catch(() => undefined); // read through the race below; never an unhandled rejection
     let n = 0;
-    const lines = rl[Symbol.asyncIterator]();
     try {
-      for (;;) {
-        const next = await Promise.race([lines.next(), failed]);
-        if (next.done) break;
-        const line = next.value;
+      for await (const line of rl) {
         n++;
         if (line.trim() === "") continue;
         let obj: Record<string, unknown> | null = null;
