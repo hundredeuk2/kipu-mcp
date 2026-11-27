@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { Ledger } from "../src/core/ledger.ts";
-import { readMap } from "../src/live/map.ts";
+import { MapReader } from "../src/live/map.ts";
 import { makeWorld, PKG_DIR } from "./helpers.ts";
 
 const exec = promisify(execFile);
@@ -25,7 +25,7 @@ async function shop() {
 describe("map: one read for every host that shows the goal map beside the product", () => {
   it("answers terminal rows with the browser's labels, and only the version while the ledger is unchanged", async () => {
     const { world, ledger } = await shop();
-    const first = await readMap(world.root, { format: "rows", ledger });
+    const first = await new MapReader(world.root, ledger).read({ format: "rows" });
     if (first.status !== "ok" || first.format !== "rows") throw new Error("expected rows");
     const nodes = first.rows.flatMap((r) => (r.node ? [r.node] : []));
     expect(nodes.filter((n) => n.head).map((n) => n.work).sort()).toEqual(["cart", "product", "search"]); // one head per work
@@ -38,9 +38,9 @@ describe("map: one read for every host that shows the goal map beside the produc
     expect(nodes.find((n) => n.work === "search" && n.head)?.title).toBe("검색");
     expect(first.waiting).toEqual([]);
 
-    expect(await readMap(world.root, { format: "rows", since: first.version, ledger })).toEqual({ status: "unchanged", version: first.version });
+    expect(await new MapReader(world.root, ledger).read({ format: "rows", since: first.version })).toEqual({ status: "unchanged", version: first.version });
     await ledger.setWorkContext({ work_id: "cart", next_action: "쿠폰", reason: "진행" }, "cli");
-    const after = await readMap(world.root, { format: "rows", since: first.version, ledger });
+    const after = await new MapReader(world.root, ledger).read({ format: "rows", since: first.version });
     expect(after.status).toBe("ok");
     expect(after.version).not.toBe(first.version);
   });
@@ -48,23 +48,23 @@ describe("map: one read for every host that shows the goal map beside the produc
   it("puts what waits for the person above the map, and on its work's head", async () => {
     const { world, ledger } = await shop();
     await ledger.setWorkContext({ work_id: "cart", waiting_on_user: "결제사 선택", reason: "선택지 둘" }, "cli");
-    const map = await readMap(world.root, { format: "rows", ledger });
+    const map = await new MapReader(world.root, ledger).read({ format: "rows" });
     if (map.status !== "ok" || map.format !== "rows") throw new Error("expected rows");
     expect(map.waiting).toEqual([{ work: "cart", ask: "결제사 선택", lane: expect.any(Number) }]);
     const heads = map.rows.flatMap((r) => (r.node?.head ? [r.node] : []));
     expect(heads.find((n) => n.work === "cart")?.waiting).toBe("결제사 선택");
     expect(heads.find((n) => n.work === "search")).not.toHaveProperty("waiting");
-    const page = await readMap(world.root, { format: "html", ledger });
+    const page = await new MapReader(world.root, ledger).read({ format: "html" });
     if (page.status !== "ok" || page.format !== "html") throw new Error("expected html");
     expect(page.html).toMatch(/<section id="waiting"[^>]*>.*Waiting on you.*cart.*결제사 선택.*<\/section>/s); // drawn, not only in the data
     await ledger.setWorkContext({ work_id: "cart", waiting_on_user: "", reason: "골랐음" }, "cli");
-    const none = await readMap(world.root, { format: "html", ledger });
+    const none = await new MapReader(world.root, ledger).read({ format: "html" });
     expect(none.status === "ok" && none.format === "html" && none.html).not.toContain('id="waiting"');
   });
 
   it("answers the map page for hosts with a web view", async () => {
     const { world, ledger } = await shop();
-    const page = await readMap(world.root, { format: "html", ledger });
+    const page = await new MapReader(world.root, ledger).read({ format: "html" });
     expect(page.status === "ok" && page.format === "html" && page.html).toContain("장바구니");
   });
 

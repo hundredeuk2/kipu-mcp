@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { Ledger } from "../src/core/ledger.ts";
-import { HOOK_MAX_CHARS, sessionStartHook } from "../src/hook/session-start.ts";
+import { SessionStartHook } from "../src/hook/hooks.ts";
 import { STORE_DIR } from "../src/name.ts";
 import { CLAUDE_SESSION, makeWorld, PKG_DIR } from "./helpers.ts";
 
@@ -32,11 +32,11 @@ async function snapshotStore(root: string) {
 describe("session-start hook", () => {
   it("prints nothing without a ledger or without active work", async () => {
     const world = await makeWorld();
-    expect(await sessionStartHook({ stdin: JSON.stringify({ cwd: world.root }), cwd: "/", format: "json", logs: world.logs })).toBe("");
+    expect(await new SessionStartHook().run({ stdin: JSON.stringify({ cwd: world.root }), cwd: "/", format: "json", logs: world.logs })).toBe("");
     const ledger = new Ledger(world.root, { logs: world.logs });
     await ledger.setWorkContext({ work_id: "w", purpose: "p", status: "done" }, "cli");
-    expect(await sessionStartHook({ stdin: JSON.stringify({ cwd: world.root }), cwd: "/", format: "json", logs: world.logs })).toBe("");
-    expect(await sessionStartHook({ stdin: "not json", cwd: world.base, format: "json", logs: world.logs })).toBe("");
+    expect(await new SessionStartHook().run({ stdin: JSON.stringify({ cwd: world.root }), cwd: "/", format: "json", logs: world.logs })).toBe("");
+    expect(await new SessionStartHook().run({ stdin: "not json", cwd: world.base, format: "json", logs: world.logs })).toBe("");
   });
 
   it("prints the resume summary as hook JSON within the length limit, and changes no record", async () => {
@@ -45,11 +45,11 @@ describe("session-start hook", () => {
     await ledger.setWorkContext({ work_id: "pay", purpose: "결제 모듈 교체", next_action: "Toss SDK 붙이기" }, "cli");
     for (let i = 0; i < 12; i++) await ledger.recordDecision({ work_id: "pay", choice: `결정 ${i} ${"설명".repeat(40)}`, reason: "이유 ".repeat(60), decided_by: "agent" }, "cli");
     const before = await snapshotStore(world.root);
-    const out = await sessionStartHook({ stdin: JSON.stringify({ cwd: join(world.root, "src"), session_id: "s" }), cwd: "/", format: "json", logs: world.logs });
+    const out = await new SessionStartHook().run({ stdin: JSON.stringify({ cwd: join(world.root, "src"), session_id: "s" }), cwd: "/", format: "json", logs: world.logs });
     const parsed = JSON.parse(out) as { hookSpecificOutput: { hookEventName: string; additionalContext: string } };
     expect(parsed.hookSpecificOutput.hookEventName).toBe("SessionStart");
     const text = parsed.hookSpecificOutput.additionalContext;
-    expect(text.length).toBeLessThanOrEqual(HOOK_MAX_CHARS);
+    expect(text.length).toBeLessThanOrEqual(SessionStartHook.MAX_CHARS);
     expect(text).toContain("Work pay (active): 결제 모듈 교체");
     expect(text).toContain("Next: Toss SDK 붙이기");
     expect(text).toContain("… (more: resume_context)");

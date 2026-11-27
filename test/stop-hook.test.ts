@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { readWorkCommits } from "../src/core/activity.ts";
 import { Ledger } from "../src/core/ledger.ts";
 import { markSessionStart } from "../src/hook/state.ts";
-import { stopHook } from "../src/hook/stop.ts";
+import { StopHook } from "../src/hook/hooks.ts";
 import { STORE_DIR } from "../src/name.ts";
 import { PKG_DIR } from "./helpers.ts";
 
@@ -28,7 +28,7 @@ async function world() {
   };
   const state = join(base, "state");
   await markSessionStart(state, "s1", new Date(SESSION_START));
-  const run = (stdin: Record<string, unknown>) => stopHook({ stdin: JSON.stringify({ cwd: root, session_id: "s1", ...stdin }), cwd: "/", logs, stateDir: state });
+  const run = (stdin: Record<string, unknown>) => new StopHook().run({ stdin: JSON.stringify({ cwd: root, session_id: "s1", ...stdin }), cwd: "/", logs, stateDir: state });
   return { base, root, commit, at, run };
 }
 
@@ -107,7 +107,7 @@ describe("Stop hook: commits in this session whose work the ledger does not refl
     w.commit("2026-11-27T10:10:00Z", "feat\n\nLedger-Work: a");
     expect(await w.run({ session_id: "../escape" })).toBe("");
     expect(await w.run({ session_id: "never-started" })).toBe(""); // no start mark: the transcript is not guessed at
-    expect(await stopHook({ stdin: "not json", cwd: w.root })).toBe("");
+    expect(await new StopHook().run({ stdin: "not json", cwd: w.root })).toBe("");
     expect(JSON.parse(await w.run({})).reason).toContain("- a: 1 commit");
   });
 

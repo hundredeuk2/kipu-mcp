@@ -15,7 +15,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { Ledger } from "../core/ledger.ts";
 import { ENV_LIVE_DIR, ENV_VIEW_PORT, PRODUCT_NAME } from "../name.ts";
 import { escapeHtml } from "../view/render.ts";
-import { ledgerVersion, readMap } from "./map.ts";
+import { MapReader } from "./map.ts";
 
 export const DEFAULT_VIEW_PORT = 47615;
 const INFO_FILE = "server.json";
@@ -154,7 +154,7 @@ export async function startLiveServer(opts: LiveServerOptions = {}): Promise<Liv
       if (req.method === "GET" && url.pathname === "/ping") return json(res, 200, { product: PRODUCT_NAME });
       if (req.method === "GET" && url.pathname === "/state" && fromPage) {
         lastPoll = lastActivity = Date.now();
-        return json(res, 200, { current, version: current ? await ledgerVersion(projects.get(current)!) : null, projects: names() });
+        return json(res, 200, { current, version: current ? await new MapReader(projects.get(current)!).version() : null, projects: names() });
       }
       if (req.method === "POST" && url.pathname === "/select" && fromPage) {
         const id = ((await body(req)) as { id?: unknown } | null)?.id;
@@ -178,7 +178,7 @@ export async function startLiveServer(opts: LiveServerOptions = {}): Promise<Liv
         const root = projects.get(graph[1]!);
         if (!root) return send(res, 404, "text/plain", "unknown project");
         const cached = url.searchParams.has("force") ? undefined : cache.get(graph[1]!);
-        const answer = await readMap(root, { format: "html", since: cached?.version, ledger: makeLedger(root) });
+        const answer = await new MapReader(root, makeLedger(root)).read({ format: "html", ...(cached?.version ? { since: cached.version } : {}) });
         const entry = answer.status === "ok" && answer.format === "html" ? { version: answer.version, html: answer.html } : cached!;
         cache.set(graph[1]!, entry);
         return send(res, 200, "text/html; charset=utf-8", entry.html);

@@ -30,7 +30,7 @@ describe("published build", () => {
     await exec(join(PKG_DIR, "node_modules", ".bin", "tsc"), ["-p", join(PKG_DIR, "tsconfig.build.json"), "--outDir", outDir], { cwd: PKG_DIR });
     const files = await jsFiles(outDir);
     expect(files.map((f) => f.slice(outDir.length + 1)).sort()).toEqual(
-      expect.arrayContaining(["cli/main.js", "core/index.js", "hook/session-start.js", "mcp/main.js", "mcp/server.js", "name.js"]),
+      expect.arrayContaining(["cli/main.js", "core/index.js", "hook/hooks.js", "mcp/main.js", "mcp/server.js", "name.js"]),
     );
     for (const f of files) {
       const text = await readFile(f, "utf8");

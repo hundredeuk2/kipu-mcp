@@ -1,5 +1,6 @@
-// Detachability (decision 008, owner 6): the name lives in one place, nothing imports the workspace,
-// and the MCP server reaches only core.
+// Structure: the name lives in one place, nothing outside the SDK and zod is imported, the MCP server reaches
+// only core, and the object design holds (services depend on store interfaces, every tool, command, hook, rule
+// and log source extends its abstract base).
 
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
@@ -133,5 +134,59 @@ describe("names outside src/name.ts (194 follow-up)", () => {
   it("the README lists every hand-maintained file that the test checks", async () => {
     const readme = await readFile(join(PKG_DIR, "README.md"), "utf8");
     for (const file of Object.keys(RULES)) expect(readme).toContain(`\`${file}\``);
+  });
+});
+
+describe("object design", () => {
+  it("services and provenance depend on the store's interfaces, never on the Markdown implementation", async () => {
+    const files = [...(await sources(join(SRC, "core", "services"))), join(SRC, "core", "provenance.ts")];
+    for (const file of files) {
+      const specs = await importsOf(file);
+      expect(specs.filter((s) => s.includes("markdown-store")), relative(PKG_DIR, file)).toEqual([]);
+      for (const s of specs.filter((s) => s.includes("record-store"))) {
+        expect(await readFile(file, "utf8"), relative(PKG_DIR, file)).toMatch(new RegExp(`import type [^;]*"${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`));
+      }
+    }
+  });
+
+  it("Ledger only wires collaborators and passes calls on", async () => {
+    const text = await readFile(join(SRC, "core", "ledger.ts"), "utf8");
+    expect(text.split("\n").length).toBeLessThan(200);
+    expect(text).not.toMatch(/node:fs/);
+  });
+
+  it("every MCP tool, CLI command, hook, freshness rule and log source extends its abstract base", async () => {
+    const { ledgerTools } = await import("../src/mcp/tools.ts");
+    const { LedgerTool } = await import("../src/mcp/tool.ts");
+    for (const t of ledgerTools()) expect(t).toBeInstanceOf(LedgerTool);
+    expect(ledgerTools().map((t) => t.name).sort()).toEqual(["find_evidence", "record_decision", "resume_context", "search_records", "set_work_context", "supersede_decision"]);
+
+    const commands = await import("../src/cli/commands/ledger-commands.ts");
+    const hosts = await import("../src/cli/commands/host-commands.ts");
+    const { CliCommand, LedgerCommand } = await import("../src/cli/command.ts");
+    for (const C of Object.values(commands)) expect(new (C as new () => unknown)()).toBeInstanceOf(LedgerCommand);
+    expect(new hosts.MapCommand()).toBeInstanceOf(CliCommand);
+
+    const { AgentHook, SessionStartHook, StopHook } = await import("../src/hook/hooks.ts");
+    for (const h of [new SessionStartHook(), new StopHook()]) expect(h).toBeInstanceOf(AgentHook);
+
+    const { FreshnessRule, ClosedWithOldNext, ClosedStillWaiting } = await import("../src/core/freshness.ts");
+    for (const r of [new ClosedWithOldNext(), new ClosedStillWaiting()]) expect(r).toBeInstanceOf(FreshnessRule);
+
+    const { SessionLogs } = await import("../src/core/logs/session-logs.ts");
+    const { SessionLogSource } = await import("../src/core/logs/session-log.ts");
+    const logs = SessionLogs.fromEnv({ claudeDir: "/nonexistent", codexDir: "/nonexistent" });
+    for (const c of logs.clients) expect(logs.source(c)).toBeInstanceOf(SessionLogSource);
+  });
+
+  it("domain objects do not hand out their state", async () => {
+    const { WorkItem } = await import("../src/core/domain/work-item.ts");
+    const item = WorkItem.create("w", { purpose: "p" }, { at: "2026-01-01T00:00:00.000Z", client: "t", reason: "" });
+    const copy = item.toRecord();
+    copy.purpose = "changed";
+    copy.history.push({ at: "", client: "", field: "x", from: "", to: "", reason: "" });
+    expect(item.toRecord()).toMatchObject({ purpose: "p", history: [expect.objectContaining({ field: "created" })] });
+    expect(item.toRecord().history).toHaveLength(1);
+    expect(() => item.update({ status: "done" }, { at: "2026-01-02T00:00:00.000Z", client: "t", reason: "" })).toThrow(/needs a reason/);
   });
 });

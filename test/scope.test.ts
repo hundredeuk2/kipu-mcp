@@ -12,7 +12,7 @@ import { ClaudeCodeLogs } from "../src/core/logs/claude-code.ts";
 import { SessionLogs } from "../src/core/logs/session-logs.ts";
 import type { LogEnv } from "../src/core/logs/session-log.ts";
 import { gitCommonDir, projectScope } from "../src/core/scope.ts";
-import { sessionStartHook } from "../src/hook/session-start.ts";
+import { SessionStartHook } from "../src/hook/hooks.ts";
 import { ENV_ROOT, STORE_DIR } from "../src/name.ts";
 
 const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
@@ -161,7 +161,7 @@ describe("worktrees of one repository are one project (195 scope 1)", () => {
     const r = await makeRepos();
     const ledger = new Ledger(r.root, { logs: r.logs });
     await ledger.setWorkContext({ work_id: "w1", purpose: "본체 원장의 작업" }, "cli");
-    const out = await sessionStartHook({ stdin: JSON.stringify({ cwd: r.wtA }), cwd: r.base, format: "text", env: {}, logs: r.logs });
+    const out = await new SessionStartHook().run({ stdin: JSON.stringify({ cwd: r.wtA }), cwd: r.base, format: "text", env: {}, logs: r.logs });
     expect(out).toContain("본체 원장의 작업");
   });
 
