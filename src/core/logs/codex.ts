@@ -1,6 +1,8 @@
-// Codex: <CODEX_HOME or ~/.codex>/sessions/**/rollout-*.jsonl
-//   message id = `line:<n>` (1-based line in the rollout file; rollouts are append-only);
+// Codex: <CODEX_HOME or ~/.codex>/sessions/**/rollout-*.jsonl, and older ones compressed as rollout-*.jsonl.zst
+//   message id = `line:<n>` (1-based line in the rollout file, the same after decompressing; rollouts are append-only);
 //   the session's project = `session_meta.payload.cwd`
+//   what the person typed = an `event_msg` item_completed UserMessage (Codex 0.146+), or an `event_msg` user_message
+//   (earlier); `response_item` user messages are the model's copies plus injected context, the fallback
 
 import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -61,7 +63,7 @@ export class CodexLogs extends SessionLogSource {
       if (!scope.contains(meta.cwd)) continue;
       if (opts.humanOnly && !scope.isHuman(meta.cwd)) continue;
       sessions++;
-      const scan = await this.scan(file, meta.id || basename(file, ".jsonl").slice(-36), meta.cwd);
+      const scan = await this.scan(file, meta.id || CodexLogs.stem(file).slice(-36), meta.cwd);
       if (scan.unknownFormat) {
         skipped.unknownFormat++;
         continue;
@@ -80,6 +82,12 @@ export class CodexLogs extends SessionLogSource {
       const text = this.str(payload.message);
       return { ...base, role: text.trim() ? "user" : "other", text };
     }
+    const item = this.str(obj.type) === "event_msg" && this.str(payload.type) === "item_completed" ? this.rec(payload.item) : undefined;
+    if (item && this.str(item.type) === "UserMessage") {
+      const { text } = this.blocksText(item.content, ["text"]);
+      return { ...base, role: text.trim() ? "user" : "other", text };
+    }
+    if (item && this.str(item.type) === "AgentMessage") return { ...base, role: "assistant", text: this.blocksText(item.content, ["text"]).text };
     if (this.str(obj.type) === "response_item" && this.str(payload.type) === "message") {
       const role = this.str(payload.role);
       const { text } = this.blocksText(payload.content, ["input_text", "output_text", "text"]);
@@ -94,10 +102,16 @@ export class CodexLogs extends SessionLogSource {
     const dir = join(this.#dir, "sessions");
     if (!(await this.exists(dir))) return null;
     const names = (await readdir(dir, { recursive: true })) as string[];
-    return names
-      .filter((p) => /(^|[\\/])rollout-[^\\/]*\.jsonl$/.test(p))
-      .map((p) => join(dir, p))
-      .sort((a, b) => (basename(a) < basename(b) ? 1 : -1));
+    const pattern = SessionLogSource.readsZstd ? /(^|[\\/])rollout-[^\\/]*\.jsonl(\.zst)?$/ : /(^|[\\/])rollout-[^\\/]*\.jsonl$/;
+    const files = names.filter((p) => pattern.test(p)).map((p) => join(dir, p));
+    // a rollout kept both ways is read once, from the plain file
+    const plain = new Set(files.filter((f) => !f.endsWith(".zst")));
+    return files.filter((f) => !f.endsWith(".zst") || !plain.has(f.slice(0, -4))).sort((a, b) => (CodexLogs.stem(a) < CodexLogs.stem(b) ? 1 : -1));
+  }
+
+  /** a rollout's file name without .jsonl / .jsonl.zst, so both kinds sort by time together */
+  private static stem(file: string): string {
+    return basename(file).replace(/\.jsonl(\.zst)?$/, "");
   }
 
   /** First parsed line: the session_meta, "unknown" for any other shape, null for an empty/torn file. */

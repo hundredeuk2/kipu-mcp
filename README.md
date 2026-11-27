@@ -117,7 +117,7 @@ claude mcp add --transport stdio --scope project kipu -- node $LEDGER/dist/mcp/m
 
 `--scope project` writes `.mcp.json` in the repository, and Claude Code does not start a project server until you approve it: `claude mcp list` shows it as *Pending approval*. Start `claude` in the repository and accept the prompt for `kipu` (or approve it from `/mcp`); after that it shows as connected. To skip the approval step for a server only you use, register it with `--scope local` instead.
 
-**Codex** (`~/.codex/config.toml`):
+**Codex** (`~/.codex/config.toml`, or `codex mcp add kipu -- node /absolute/path/to/kipu-mcp/dist/mcp/main.js`):
 
 ```toml
 [mcp_servers.kipu]
@@ -125,6 +125,8 @@ command = "node"
 args = ["/absolute/path/to/kipu-mcp/dist/mcp/main.js"]
 env = { KIPU_ROOT = "/absolute/path/to/your/repo" }
 ```
+
+Codex starts a stdio server in the session's folder, so one global entry serves every repository: leave out `env` unless you want to pin one repository.
 
 **Claude Desktop** (`claude_desktop_config.json`; Desktop has no project folder, so the root is required):
 
@@ -166,13 +168,15 @@ The summary says when it was made (`As of 2026-11-27 19:06 +09:00; later records
 
 **Stop hook (Claude Code)** — `hook stop` runs when the agent is about to end its turn. It looks at every commit on the current branch made since the session started (by committer date, with no count limit and no early stop at an older-dated ancestor, so a long session's early commits are not cut off) that carries a `Ledger-Work: <id>` trailer. When such a work was not written during the session, does not exist, or was closed with its old next action, the hook sends the agent back once with the list (`{"decision": "block", "reason": …}`). Each commit is brought up at most once per session. The reminder is a few short lines, and the agent may end it with `ledger: no change`, because a reminder that only a write can silence would fill the ledger with filler. The session start comes from the session-start hook, which notes it the first time it sees a session (in `CLAUDE_PLUGIN_DATA`, or a temp folder without the plugin). The transcript is not read, because its format is internal to Claude Code. Without that note the Stop hook stays quiet. It never changes records. Add it next to `SessionStart` (`examples/claude-code-settings.json` has both), or use the plugin below.
 
-**Codex** — Codex has a `SessionStart` hook with the same input (`cwd`, `session_id`, …) and output (`hookSpecificOutput.additionalContext`). Put the same block in `~/.codex/hooks.json` or `<repo>/.codex/hooks.json` (`examples/codex-hooks.json`). This was read from the codex-cli 0.172.0 hook schema and has not been run against a live Codex session yet.
+**Codex** — Codex has `SessionStart` and `Stop` hooks with the same input (`cwd`, `session_id`, `stop_hook_active`, …) and output (`hookSpecificOutput.additionalContext`; `{"decision": "block", "reason"}`). Put both in `<repo>/.codex/hooks.json` or `~/.codex/hooks.json` (`examples/codex-hooks.json`), then trust them in `/hooks`: Codex skips hooks it has not been told to trust. If a tool such as Orca manages `~/.codex/hooks.json`, prefer the repository file. Checked against codex-cli 0.172.0 (its hook schema and app-server); a live turn has not been observed yet.
+
+**As a Codex plugin** — Codex reads this folder's `.claude-plugin/marketplace.json` too: `codex plugin marketplace add /absolute/path/to/kipu-mcp`, then `codex plugin add kipu@kipu-local`, installs both hooks (`hooks/hooks.json`; trust them in `/hooks`). The plugin's MCP server does not start under Codex yet, because Codex does not fill in `${CLAUDE_PLUGIN_ROOT}` for MCP servers: register the server with `codex mcp add` as above.
 
 **Claude Desktop** has no hooks.
 
 ### Claude Code plugin
 
-This package folder is also a Claude Code plugin (`.claude-plugin/plugin.json`): the MCP server plus both hooks, installed together. The core stays the MCP server, so Codex and Claude Desktop keep working as above. The plugin points at `dist/`, so build first. A local marketplace in the same folder (`.claude-plugin/marketplace.json`) loads the plugin in place:
+This package folder is also a Claude Code plugin (`.claude-plugin/plugin.json`, hooks in `hooks/hooks.json`): the MCP server plus both hooks, installed together. The core stays the MCP server, so Codex and Claude Desktop keep working as above. The plugin points at `dist/`, so build first. A local marketplace in the same folder (`.claude-plugin/marketplace.json`) loads the plugin in place:
 
 ```sh
 npm install && npm run build
@@ -187,9 +191,7 @@ The plugin is read from its folder, not copied: after `npm run build`, the next 
 
 If the server is already registered with `claude mcp add`, remove that registration (`claude mcp remove kipu -s local`). Likewise, remove a hand-written SessionStart hook from settings. Otherwise both run, because Claude Code matches plugin servers by command, not by name. Through the plugin, the tools are named `mcp__plugin_kipu_kipu__<tool>`. Each worktree resolves to the main checkout's ledger, so `KIPU_ROOT` is not needed.
 
-Not verified yet:
-- Whether Claude Code adds the session-start text again after compaction. The hook runs then, with `source: "compact"`, but the docs do not say whether the text is shown again. The `As of` line shows how old a summary is either way.
-- Codex has no equivalent of the Stop hook here.
+Not verified yet: Whether Claude Code adds the session-start text again after compaction. The hook runs then, with `source: "compact"`, but the docs do not say whether the text is shown again. The `As of` line shows how old a summary is either way.
 
 ## Tools (MCP) and commands (CLI)
 
@@ -285,7 +287,7 @@ What the seal guarantees, and what it does not:
 Read-only adapters; the formats have no official guarantee.
 
 - Claude Code: `$CLAUDE_CONFIG_DIR` or `~/.claude`, `projects/<folder>/<session>.jsonl`; message id = the line's `uuid`.
-- Codex: `$CODEX_HOME` or `~/.codex`, `sessions/**/rollout-*.jsonl`; message id = `line:<n>`. Newer Codex versions can migrate sessions to a different "thread history" store; that store is not read.
+- Codex: `$CODEX_HOME` or `~/.codex`, `sessions/**/rollout-*.jsonl` and the compressed `rollout-*.jsonl.zst` (read on Node 22.15+, which has zstd); message id = `line:<n>`. What you typed is the `item_completed` UserMessage (older versions: `user_message`); the `thread_history` SQLite file is a copy of the rollouts and is not read.
 
 Which sessions count as this project: those whose **recorded working directory** (Claude: the `cwd` on its lines; Codex: `session_meta.cwd`)
 - belongs to the same repository: the repository around it has the same git common dir (read from its `.git`). Plain subfolders and every worktree count; a separate repository below the root (`repo/child`, a submodule) or next to it (`repo-private`) does not, whatever its path looks like; or

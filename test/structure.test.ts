@@ -90,7 +90,7 @@ describe("names outside src/name.ts", () => {
       { re: /package `([^`]+)`, bins `([^`]+)` and `([^`]+)`/g, expect: [PACKAGE_NAME, CLI_NAME, MCP_BIN_NAME] },
       { re: /\[mcp_servers\.([^\]]+)\]/g, expect: [MCP_SERVER_NAME] },
       { re: /"mcpServers": \{\s*"([^"]+)"/g, expect: [MCP_SERVER_NAME] },
-      { re: /\b([A-Z][A-Z0-9_]*)_ROOT\b/g, expect: [ENV_PREFIX] },
+      { re: /\b(?!CLAUDE_PLUGIN_ROOT\b)([A-Z][A-Z0-9_]*)_ROOT\b/g, expect: [ENV_PREFIX] }, // the host's own plugin variable is not ours
       { re: /`<repo>\/(\.[^/\s`]+)\/`/g, expect: [STORE_DIR] },
       { re: /^(\.[^/\s]+)\/$/gm, expect: [STORE_DIR] },
       { re: /`(\.[^/\s`]+)\/usage\.jsonl`/g, expect: [STORE_DIR] },

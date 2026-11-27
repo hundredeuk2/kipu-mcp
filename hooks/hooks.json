@@ -1,0 +1,27 @@
+{
+  "description": "kipu: a fresh summary at session start, and a check before stopping that this session's commits are reflected. Read by Claude Code and Codex plugins alike.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/cli/main.js\" hook session-start",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/cli/main.js\" hook stop",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

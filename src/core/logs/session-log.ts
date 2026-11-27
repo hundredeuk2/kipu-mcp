@@ -15,6 +15,7 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import * as zlib from "node:zlib";
 import { projectScope, type ProjectScope } from "../scope.ts";
 import { normalizeForMatch } from "../text.ts";
 
@@ -127,9 +128,20 @@ export abstract class SessionLogSource {
     }
   }
 
-  /** Each line of a JSONL file, numbered from 1; null for a line that is not a JSON object (a torn tail, garbage). */
+  /** Whether this Node can read zstd-compressed logs (`.jsonl.zst`; zlib has zstd from Node 22.15 / 23.8). */
+  protected static get readsZstd(): boolean {
+    return typeof (zlib as { createZstdDecompress?: unknown }).createZstdDecompress === "function";
+  }
+
+  /**
+   * Each line of a JSONL file (plain, or zstd-compressed when the name ends in .zst), numbered from 1; null for a
+   * line that is not a JSON object (a torn tail, garbage).
+   */
   protected async *jsonLines(path: string): AsyncGenerator<{ n: number; obj: Record<string, unknown> | null }> {
-    const rl = createInterface({ input: createReadStream(path, { encoding: "utf8" }), crlfDelay: Infinity });
+    const file = createReadStream(path);
+    const input = path.endsWith(".zst") ? file.pipe((zlib as unknown as { createZstdDecompress(): NodeJS.ReadWriteStream }).createZstdDecompress()) : file;
+    input.setEncoding("utf8");
+    const rl = createInterface({ input, crlfDelay: Infinity });
     let n = 0;
     try {
       for await (const line of rl) {

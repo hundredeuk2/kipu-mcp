@@ -1,4 +1,5 @@
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { zstdCompressSync } from "node:zlib";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ClaudeCodeLogs } from "../src/core/logs/claude-code.ts";
@@ -139,5 +140,41 @@ describe("unrecognized log formats", () => {
     const codex = await SessionLogs.fromEnv(logs).list("codex", root);
     expect(codex).toMatchObject({ status: "ok", skipped: "1 session file(s) in an unrecognized format" });
     expect(codex.status === "ok" && codex.messages).toHaveLength(2);
+  });
+});
+
+describe("Codex adapter: current rollout format", () => {
+  // what Codex 0.146+ writes: the person's words as an item_completed UserMessage, the model's copy as a
+  // response_item, and injected context (AGENTS.md, environment) as response_item user messages too
+  const rollout = (session: string, cwd: string) =>
+    [
+      { type: "session_meta", payload: { id: session, cwd } },
+      { timestamp: "2026-11-27T10:00:00.000Z", type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "# AGENTS.md instructions for the repo" }] } },
+      { timestamp: "2026-11-27T10:00:01.000Z", type: "event_msg", payload: { type: "item_completed", item: { type: "UserMessage", id: "i-1", content: [{ type: "text", text: "결제는 토스로 가자", text_elements: [] }] } } },
+      { timestamp: "2026-11-27T10:00:01.000Z", type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "결제는 토스로 가자" }] } },
+      { timestamp: "2026-11-27T10:00:05.000Z", type: "event_msg", payload: { type: "item_completed", item: { type: "AgentMessage", id: "i-2", content: [{ type: "text", text: "토스로 진행합니다" }] } } },
+    ]
+      .map((l) => JSON.stringify(l))
+      .join("\n") + "\n";
+
+  it("reads the person's words from item_completed, once, in plain and compressed rollouts", async () => {
+    const { logs, root } = await makeWorld({ logs: false });
+    const day = join(logs.codexDir, "sessions", "2026", "11", "27");
+    await mkdir(day, { recursive: true });
+    const plain = "55555555-0000-4000-8000-000000000005";
+    const packed = "66666666-0000-4000-8000-000000000006";
+    await writeFile(join(day, `rollout-2026-11-27T10-00-00-${plain}.jsonl`), rollout(plain, root));
+    await writeFile(join(day, `rollout-2026-11-27T09-00-00-${packed}.jsonl.zst`), zstdCompressSync(Buffer.from(rollout(packed, root))));
+    const codex = SessionLogs.fromEnv(logs);
+
+    for (const session of [plain, packed]) {
+      expect(await codex.find("codex", root, session, "line:3")).toMatchObject({ status: "found", msg: { role: "user", text: "결제는 토스로 가자" } });
+      expect(await codex.find("codex", root, session, "line:5")).toMatchObject({ status: "found", msg: { role: "assistant", text: "토스로 진행합니다" } });
+    }
+    const listed = await codex.list("codex", root);
+    expect(listed.status === "ok" && listed.messages.map((m) => [m.session, m.message])).toEqual([
+      [plain, "line:3"],
+      [packed, "line:3"],
+    ]);
   });
 });

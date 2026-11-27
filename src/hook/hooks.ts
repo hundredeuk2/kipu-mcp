@@ -79,7 +79,7 @@ export class SessionStartHook extends AgentHook {
  * most once per session, and the agent may answer "nothing changed": a reminder that can only be silenced by
  * writing would fill the ledger with filler.
  *
- * Claude Code passes {session_id, cwd, stop_hook_active, ...} on stdin and continues the turn on
+ * Claude Code and Codex both pass {session_id, cwd, stop_hook_active, ...} on stdin and continue the turn on
  * {"decision": "block", "reason": "..."}. The session start comes from the session-start hook (state.ts): the
  * transcript format is internal to Claude Code, so it is not read. Without that mark the hook stays quiet.
  */
