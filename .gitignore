@@ -3,3 +3,4 @@ dist/
 *.tgz
 .kipu/view.html
 .kipu/usage.jsonl
+.claude/settings.local.json

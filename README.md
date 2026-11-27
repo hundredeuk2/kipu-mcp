@@ -175,11 +175,15 @@ The summary says when it was made (`As of 2026-11-27 19:06 +09:00; later records
 This package folder is also a Claude Code plugin (`.claude-plugin/plugin.json`): the MCP server plus both hooks, installed together. The core stays the MCP server, so Codex and Claude Desktop keep working as above. The plugin points at `dist/`, so build first. A local marketplace in the same folder (`.claude-plugin/marketplace.json`) loads the plugin in place:
 
 ```sh
-pnpm --filter kipu build
+npm install && npm run build
 claude plugin marketplace add /absolute/path/to/kipu-mcp
 claude plugin install kipu@kipu-local --scope local
 # or for one session only: claude --plugin-dir /absolute/path/to/kipu-mcp
 ```
+
+The plugin is read from its folder, not copied: after `npm run build`, the next session start (or `/reload-plugins`) runs the new code.
+
+**In this repository**, kipu records its own development: `.claude/settings.json` declares the folder as the `kipu-local` marketplace and enables the plugin for this project only. Build once (`npm install && npm run build`), open Claude Code here, and accept the marketplace and plugin when asked. The ledger is `.kipu/` at the repository root.
 
 If the server is already registered with `claude mcp add`, remove that registration (`claude mcp remove kipu -s local`). Likewise, remove a hand-written SessionStart hook from settings. Otherwise both run, because Claude Code matches plugin servers by command, not by name. Through the plugin, the tools are named `mcp__plugin_kipu_kipu__<tool>`. Each worktree resolves to the main checkout's ledger, so `KIPU_ROOT` is not needed.
 

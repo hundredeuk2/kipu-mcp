@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "kipu-local": {
+      "source": {
+        "source": "directory",
+        "path": "./"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "kipu@kipu-local": true
+  }
+}
