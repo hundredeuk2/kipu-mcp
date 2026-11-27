@@ -183,7 +183,7 @@ claude plugin install kipu@kipu-local --scope local
 
 The plugin is read from its folder, not copied: after `npm run build`, the next session start (or `/reload-plugins`) runs the new code.
 
-**In this repository**, kipu records its own development: `.claude/settings.json` declares the folder as the `kipu-local` marketplace and enables the plugin for this project only. Build once (`npm install && npm run build`), open Claude Code here, and accept the marketplace and plugin when asked. The ledger is `.kipu/` at the repository root.
+**In this repository**, kipu records its own development: `.claude/settings.json` declares the folder as the `kipu-local` marketplace and enables the plugin for this project only. Build once (`npm install && npm run build`), open Claude Code here, and accept the marketplace and plugin when asked. The ledger is `.kipu/` at the repository root; this repository keeps it out of git (`.gitignore`). In your own project you choose: commit `.kipu/` to share the record with your team, or ignore it to keep it local.
 
 If the server is already registered with `claude mcp add`, remove that registration (`claude mcp remove kipu -s local`). Likewise, remove a hand-written SessionStart hook from settings. Otherwise both run, because Claude Code matches plugin servers by command, not by name. Through the plugin, the tools are named `mcp__plugin_kipu_kipu__<tool>`. Each worktree resolves to the main checkout's ledger, so `KIPU_ROOT` is not needed.
 
