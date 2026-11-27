@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "description": "Kipu: knots of what you and your AI agents decided, and why, kept as Markdown in your repository and shown as a git-graph map.",
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "engines": {
     "node": ">=20"
   },

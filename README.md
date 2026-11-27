@@ -426,3 +426,7 @@ The map's layout and label code (`src/view/layout.ts`, `labels.ts`) stays as sel
 - `src/hook` — the session-start and Stop hooks, run through the CLI.
 - `src/live` — the map for hosts that show it live: `map.ts` (the one read every host asks: map or "unchanged" by ledger version) and the one-window live server that picks the project and serves it in a frame.
 - `integrations` — prototype hosts beside the product (Orca sidebar panel, Claude Code pane); not part of the published package.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
