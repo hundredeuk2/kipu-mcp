@@ -86,7 +86,7 @@ const userLine = (uuid: string, text: string, cwd?: string) => ({
   message: { role: "user", content: text },
 });
 
-describe("project boundary (194 F194-02)", () => {
+describe("project boundary", () => {
   it("a sibling folder whose name shares the prefix is not this project; a subfolder is", async () => {
     const { logs, root } = await makeWorld();
     await claudeSession(logs, `${root}-private`, "sib", [userLine("sib-u", "SIBLING_PRIVATE_CONTENT", `${root}-private`)]);
@@ -112,7 +112,7 @@ describe("project boundary (194 F194-02)", () => {
   });
 });
 
-describe("unrecognized log formats (194 F194-04)", () => {
+describe("unrecognized log formats", () => {
   it("parsed lines in no known shape are unavailable, not an empty list", async () => {
     const { logs, root } = await makeWorld({ logs: false });
     await claudeSession(logs, root, "newshape", [{ new_message_shape: "hello" }]);

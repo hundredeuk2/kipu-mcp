@@ -99,7 +99,7 @@ async function refusal(p: Promise<unknown>): Promise<LedgerError> {
 
 const checks = (e: LedgerError) => (e.details as { evidence: Array<{ check: string }> }).evidence.map((x) => x.check);
 
-describe("worktrees of one repository are one project (195 scope 1)", () => {
+describe("worktrees of one repository are one project", () => {
   it("all worktrees share one git common dir; the sibling repository does not", async () => {
     const r = await makeRepos();
     const common = gitCommonDir(r.root);
@@ -174,7 +174,7 @@ describe("worktrees of one repository are one project (195 scope 1)", () => {
   });
 });
 
-describe("extra session paths (195 scope 2)", () => {
+describe("extra session paths", () => {
   it("a configured folder counts as this project: ~, relative and absolute forms; its prefix sibling does not", async () => {
     const { ledger, root, po, logs } = await world();
     await mkdir(`${po}-private`, { recursive: true });
@@ -212,7 +212,7 @@ describe("extra session paths (195 scope 2)", () => {
   });
 });
 
-describe("whose user messages count as the person's (195 scope 3)", () => {
+describe("whose user messages count as the person's", () => {
   it("with human_session_paths set, a worker's pasted brief is refused as not_human_session; the person's message is accepted", async () => {
     const { ledger, root } = await world();
     await setConfig(root, { human_session_paths: ["~/coordinator"] });
@@ -294,9 +294,9 @@ describe("whose user messages count as the person's (195 scope 3)", () => {
   });
 });
 
-// ── 2nd round: 196 findings ──
+// ── separate repositories and path aliases ──
 
-describe("a separate repository below the root is another project (196 F196-01)", () => {
+describe("a separate repository below the root is another project", () => {
   async function nested() {
     const r = await makeRepos();
     const child = join(r.root, "child");
@@ -361,7 +361,7 @@ describe("a separate repository below the root is another project (196 F196-01)"
   });
 });
 
-describe("path aliases do not hide sessions from the listing (196 F196-02)", () => {
+describe("path aliases do not hide sessions from the listing", () => {
   it("a worktree session logged under an alias path is listed, from either spelling of the root, like its lookup by id", async () => {
     const base = await realpath(await mkdtemp(join(tmpdir(), "kipu-alias-")));
     const realDir = join(base, "real");

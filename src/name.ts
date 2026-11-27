@@ -1,7 +1,7 @@
-// The product has no name yet (decision 008, owner 5). Every place the name shows up derives from here.
-// package.json "name" and "bin" cannot import this file; test/name.test.ts keeps them in sync.
+// The product name, in one place: every place the name shows up in code derives from here.
+// package.json "name" and "bin" cannot import this file; test/structure.test.ts keeps them in sync.
 
-/** Working name. Change this (and package.json) to rename everything. */
+/** Change this (and package.json) to rename everything. */
 export const PRODUCT_NAME = "kipu";
 export const VERSION = "0.0.0";
 

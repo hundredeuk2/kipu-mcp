@@ -238,7 +238,7 @@ describe("reading", () => {
 
 // ── 194 follow-up ──
 
-describe("provenance is re-checked on read (194 F194-03)", () => {
+describe("provenance is re-checked on read", () => {
   async function userDecision() {
     const world = await setup();
     const r = await world.ledger.recordDecision({ ...agentDecision, decided_by: "user", evidence: [{ client: "claude-code", session: CLAUDE_SESSION, message: "u-1" }] }, "claude-code");
@@ -300,7 +300,7 @@ describe("provenance is re-checked on read (194 F194-03)", () => {
   });
 });
 
-describe("evidence from another project (194 F194-02)", () => {
+describe("evidence from another project", () => {
   it("is refused even by explicit ids", async () => {
     const { ledger, logs, root } = await setup();
     const dir = join(logs.claudeDir, "projects", ClaudeCodeLogs.projectDirName(`${root}-private`));
@@ -313,7 +313,7 @@ describe("evidence from another project (194 F194-02)", () => {
   });
 });
 
-describe("read responses are capped (194 F194-05)", () => {
+describe("read responses are capped", () => {
   it("hand-edited long fields are cut, and the whole resume/search stays bounded", async () => {
     const { ledger, root } = await setup();
     for (let i = 0; i < 8; i++) await ledger.recordDecision({ ...agentDecision, choice: `결정 ${i}` }, "cli");

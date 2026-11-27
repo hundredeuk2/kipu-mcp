@@ -1,15 +1,26 @@
-# kipu (working name)
+# kipu
 
-A work-context ledger for coding agents. It keeps, per repository, **what you are working on, which decisions are current, what replaced what and why** — as Markdown files in the repository — so the next session (in any client) can pick up where the last one stopped.
+**Knots of what you and your AI agents decided — tied into a map you can read like `git log --graph`.**
 
-What sets it apart: every decision says **who decided it**. `decided_by: user` is accepted only when it points at the user's own message in a Claude Code or Codex session log of this project (or at a quote the person confirms through the CLI). Otherwise the record says `agent`.
+The Inca kept records without writing: a *khipu* (quipu) is a cord of knotted strings, where each knot's place, kind and colour holds a fact. kipu does the same for work you do with AI agents. Each work item is a string, each decision a knot, and every replaced decision stays on the cord, linked to what replaced it and why.
 
-> Status: **private trial, not published to npm.** The name is a placeholder (see [Renaming](#renaming)).
+Working with an agent, you accept suggestions fast. A few hours later it is hard to say what you actually decided, which choices were the agent's, and where to go back to. kipu keeps that lineage in your repository and shows it beside your work: where you are, how you got there, and which point to return to.
+
+> **한국어 소개.** AI와 일하다 보면 추천과 결과를 빨리빨리 받아들이느라, 내가 뭘 정했는지, 지금 어디까지 왔는지 놓치기 쉽습니다. kipu는 잉카의 매듭 기록(키푸)처럼 AI 에이전트와의 의사결정 계보를 엮어 둡니다. 이정표가 git graph처럼 같이 보이니, 어디까지 왔고 어디서 되돌리면 되는지 바로 알 수 있습니다.
+
+What it keeps, per repository, as Markdown files in the repository:
+- **what you are working on** — purpose, status, next action, the goal it serves, and what it waits for you to decide;
+- **which decisions are current** — what replaced what, and why;
+- **who decided** — `decided_by: user` is accepted only when it points at your own message in a Claude Code or Codex session log of this project (or a quote you confirm through the CLI). Otherwise the record says `agent`.
+
+The next session, in any client, picks up where the last one stopped (`resume_context`, or the session-start hook), and the goal map draws the whole cord.
 
 - Storage: `<repo>/.kipu/` — `work/<id>.md`, `decisions/<id>.md`. No database.
 - Session logs are read, never copied. Quotes are at most 200 characters, secrets masked.
-- One stdio MCP server for Claude Code, Codex and Claude Desktop; a CLI with the same operations; one session-start hook.
+- One stdio MCP server for Claude Code, Codex and Claude Desktop; a CLI with the same operations; session-start and Stop hooks; a goal map in a browser window or a panel beside your agent.
 - Node 20 or newer. Runtime dependencies: `@modelcontextprotocol/server`, `zod`.
+
+> Status: early. Not yet published to npm; build it from this repository.
 
 ## Build
 
@@ -376,25 +387,42 @@ Add this to your project's instructions (also in `examples/AGENTS-snippet.md`):
 
 ## Renaming
 
-The working name `kipu` comes from `PRODUCT_NAME` in `src/name.ts`; the code derives everything else from it (CLI and MCP bin names, MCP server name, the `.kipu` folder, the `KIPU_` environment prefix). These places cannot import it and must be changed by hand:
+The name `kipu` comes from `PRODUCT_NAME` in `src/name.ts`; the code derives everything else from it (CLI and MCP bin names, MCP server name, the `.kipu` folder, the `KIPU_` environment prefix). These places cannot import it and must be changed by hand:
 
 | place | what |
 |---|---|
 | `package.json` | `name`, the two `bin` keys |
-| `README.md` | title, commands (`pnpm --filter`, `claude mcp add`, `npx`), config snippets, store folder, variable names, AGENTS block heading |
-| `examples/codex-config.toml`, `examples/claude_desktop_config.json` | server name, root variable, package folder in the path |
-| `examples/claude-code-settings.json`, `examples/codex-hooks.json` | package folder in the CLI path |
+| `README.md` | title, commands (`claude mcp add`, `npx`), config snippets, store folder, variable names, AGENTS block heading |
+| `examples/codex-config.toml`, `examples/claude_desktop_config.json` | server name, root variable |
 | `examples/AGENTS-snippet.md` | heading |
 | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` | plugin name, MCP server name, marketplace name (`<name>-local`) |
-| the package folder `packages/kipu` itself | only if you keep it in the monorepo (not checked) |
 
 `test/structure.test.ts` finds the name in each of these positions and compares it with `src/name.ts`, so a leftover old name fails the test.
 
+## Design
+
+kipu is written as small objects with one job each, so a new client, rule, tool or screen is a new class rather than an edit to an old one. `test/structure.test.ts` holds these lines.
+
+| layer | objects | what varies by subclass or implementation |
+|---|---|---|
+| domain (`src/core/domain`) | `WorkItem`, `Decision` | — they keep their own rules: a status change needs a reason, a top-level work has no parent, a decision is sealed; callers get copies, never the state |
+| storage (`src/core/store`) | `SnapshotReader`, `WorkReader`/`WorkWriter`, `DecisionReader`/`DecisionWriter`, `StoreHousekeeping` → `MarkdownRecordStore` | the backend; `RecordCodec` → `WorkCodec`, `DecisionCodec` per record kind |
+| session logs (`src/core/logs`) | `SessionLogSource` → `ClaudeCodeLogs`, `CodexLogs`; `SessionLogs` | the client: the base holds the shared steps (template method), a subclass reads one format |
+| freshness (`src/core/freshness.ts`) | `FreshnessRule` → `ClosedWithOldNext`, `ClosedStillWaiting`; `FreshnessPolicy` | the rule: a new "no longer true" case is a new class |
+| services (`src/core/services`) | `WorkService`, `DecisionService`, `SearchService`, `ResumeService`, `Doctor`, `GoalGraphBuilder`, `EvidenceFinder`; `EvidenceResolver`, `ProvenanceJudge` | — each depends only on the interfaces it uses (`Clock`, `ScopeSource`, `CommitSource`, the store's readers and writers) |
+| facade (`src/core/ledger.ts`) | `Ledger` | — wires the defaults; `LedgerParts` replaces any collaborator |
+| MCP (`src/mcp`) | `LedgerTool` → one class per tool | the tool |
+| CLI (`src/cli`) | `Cli`; `CliCommand` → `LedgerCommand` → one class per command | the command; `LedgerCommand` shares repository, usage log, errors and `--json` |
+| hooks (`src/hook`) | `AgentHook` → `SessionStartHook`, `StopHook` | the event; the base guarantees a hook never throws |
+| map (`src/live`) | `MapReader`; `MapRenderer` → `HtmlMapRenderer`, `RowsMapRenderer` | how the map is drawn |
+
+The map's layout and label code (`src/view/layout.ts`, `labels.ts`) stays as self-contained functions on purpose: the browser page runs the same source, inlined.
+
 ## Package layout
 
-- `src/core` — files, records, log adapters, rules. No MCP, no CLI.
+- `src/core` — domain, storage, session logs, rules, services and the `Ledger` facade. No MCP, no CLI.
 - `src/mcp` — the stdio server; imports only `core` (checked by a test). Exported as `@hundredeuk2/kipu-mcp/mcp` with its own bin, so the server can also be shipped alone: copy `dist/core`, `dist/mcp`, `dist/name.js` (a test does exactly this and runs it).
 - `src/cli` — the CLI; imports `core` and `hook`.
-- `src/hook` — the session-start hook, run through the CLI.
+- `src/hook` — the session-start and Stop hooks, run through the CLI.
 - `src/live` — the map for hosts that show it live: `map.ts` (the one read every host asks: map or "unchanged" by ledger version) and the one-window live server that picks the project and serves it in a frame.
 - `integrations` — prototype hosts beside the product (Orca sidebar panel, Claude Code pane); not part of the published package.

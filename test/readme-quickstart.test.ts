@@ -1,4 +1,4 @@
-// 194 F194-06: the README quick start must work as pasted in a default zsh and in bash.
+// the README quick start must work as pasted in a default zsh and in bash.
 // Runs the README's own code blocks against the built CLI, in a temporary repository with synthetic logs.
 
 import { execFile, execFileSync } from "node:child_process";

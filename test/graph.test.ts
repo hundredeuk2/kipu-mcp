@@ -115,7 +115,7 @@ async function fails(p: Promise<unknown>, code: string, message?: RegExp) {
 
 const historyOf = async (root: string, id: string) => parseDocument(await readFile(join(root, STORE_DIR, "work", `${id}.md`), "utf8")).fm;
 
-describe("parent: the goal a work serves (197 scope 1)", () => {
+describe("parent: the goal a work serves", () => {
   it("is set on create or later, changes go to history, and it can be cleared", async () => {
     const { ledger, root } = await setup();
     await ledger.setWorkContext({ work_id: "goal", purpose: "제품 정의" }, "cli");
@@ -152,7 +152,7 @@ describe("parent: the goal a work serves (197 scope 1)", () => {
   });
 });
 
-describe("replaced_by: a goal switch (197 scope 2)", () => {
+describe("replaced_by: a goal switch", () => {
   it("goes with dropped and a reason; reopening needs it cleared", async () => {
     const { ledger, root } = await setup();
     await ledger.setWorkContext({ work_id: "old", purpose: "SQLite 원장" }, "cli");
@@ -179,7 +179,7 @@ describe("replaced_by: a goal switch (197 scope 2)", () => {
   });
 });
 
-describe("records written before 197 and hand edits (197 scope 4)", () => {
+describe("records written before 197 and hand edits", () => {
   const OLD = `---
 id: legacy
 purpose: 예전 작업
@@ -241,7 +241,7 @@ history:
   });
 });
 
-describe("goal map, contract v1 (197 scope 3)", () => {
+describe("goal map, contract v1", () => {
   const savedTz = process.env.TZ;
   afterEach(() => {
     if (savedTz === undefined) delete process.env.TZ;
@@ -543,7 +543,7 @@ describe("usage of graph: dev runs are marked and left out of the summary", () =
 
 // ── 3rd round: verification 200 ──
 
-describe("consumer rule: unknown event kinds are ignored (200 F200-01)", () => {
+describe("consumer rule: unknown event kinds are ignored", () => {
   const V1_KINDS = ["work_created", "status_changed", "next_changed", "parent_changed", "decision_recorded", "decision_superseded"] as const;
   // a v1 consumer: knows the six v1 kinds, strips fields it does not know
   const V1Event = z.object({ at: stamp, kind: z.enum(V1_KINDS), work: id, ref: id.nullable(), from: z.string().nullable(), to: z.string(), reason: z.string(), client: z.string() });
@@ -563,7 +563,7 @@ describe("consumer rule: unknown event kinds are ignored (200 F200-01)", () => {
   });
 });
 
-describe("freshness from the whole stored history; top_level_changed (200 F200-02)", () => {
+describe("freshness from the whole stored history; top_level_changed", () => {
   it("changing only top_level moves last_event_at and last_record_at, and is an event", async () => {
     const { ledger, root } = await setup();
     await ledger.setWorkContext({ work_id: "a", purpose: "a" }, "cli");
@@ -587,7 +587,7 @@ describe("freshness from the whole stored history; top_level_changed (200 F200-0
   });
 });
 
-describe("activity by author date, for choosing and counting (200 F200-03)", () => {
+describe("activity by author date, for choosing and counting", () => {
   const savedTz = process.env.TZ;
   afterEach(() => {
     if (savedTz === undefined) delete process.env.TZ;
@@ -616,7 +616,7 @@ describe("activity by author date, for choosing and counting (200 F200-03)", () 
   });
 });
 
-describe("unreadable times are left out, never made up (200 F200-04)", () => {
+describe("unreadable times are left out, never made up", () => {
   it("a work or decision whose own time cannot be read is skipped with the reason; one bad history entry drops only itself", async () => {
     const { ledger, root } = await setup();
     await ledger.setWorkContext({ work_id: "goal", purpose: "목표" }, "cli");
@@ -661,7 +661,7 @@ describe("unreadable times are left out, never made up (200 F200-04)", () => {
 
 // ── 4th round: verification 201 (contract v1.1 addendum 2) ──
 
-describe("coverage says 0 and 'before the ledger' plainly (201 F201-01, F201-02)", () => {
+describe("coverage says 0 and 'before the ledger' plainly", () => {
   it("entries_skipped is [] when nothing was skipped; ledger_started_at is the earliest stored time", async () => {
     const { ledger, root } = await setup();
     const empty = await ledger.goalGraph({ activity: false });
@@ -688,7 +688,7 @@ describe("coverage says 0 and 'before the ledger' plainly (201 F201-01, F201-02)
   });
 });
 
-describe("activity_unavailable is a fixed code, never git's message (201 F201-06)", () => {
+describe("activity_unavailable is a fixed code, never git's message", () => {
   const exec = promisify(execFile);
   const CLI = join(PKG_DIR, "src", "cli", "main.ts");
   const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
@@ -749,7 +749,7 @@ describe("activity_unavailable is a fixed code, never git's message (201 F201-06
 
 // ── 5th round: alternatives for screen 202 ──
 
-describe("decisions carry their recorded alternatives (202)", () => {
+describe("decisions carry their recorded alternatives", () => {
   it("as recorded, in order; [] when none were recorded; a superseding decision has its own", async () => {
     const { ledger } = await setup();
     await ledger.setWorkContext({ work_id: "pay", purpose: "결제" }, "cli");

@@ -77,12 +77,12 @@ describe("package structure", () => {
   });
 });
 
-describe("names outside src/name.ts (194 follow-up)", () => {
+describe("names outside src/name.ts", () => {
   // Each pattern marks a position where a name appears; the captured text must equal the constant.
   type Rule = { re: RegExp; expect: (string | undefined)[] };
   const RULES: Record<string, Rule[]> = {
     "README.md": [
-      { re: /^# (\S+) \(working name\)/m, expect: [PRODUCT_NAME] },
+      { re: /^# (\S+)$/m, expect: [PRODUCT_NAME] },
       { re: /--scope project (\S+) --/g, expect: [MCP_SERVER_NAME] },
       { re: /accept the prompt for `([^`]+)`/g, expect: [MCP_SERVER_NAME] },
       { re: /npx -y (?!--package)([^\s`]+)/g, expect: [PACKAGE_NAME] },
@@ -96,7 +96,7 @@ describe("names outside src/name.ts (194 follow-up)", () => {
       { re: /`(\.[^/\s`]+)\/usage\.jsonl`/g, expect: [STORE_DIR] },
       { re: /the `(\.[^`]+)` folder/g, expect: [STORE_DIR] },
       { re: /the `([A-Z0-9_]+)_` environment prefix/g, expect: [ENV_PREFIX] },
-      { re: /The working name `([^`]+)`/g, expect: [PRODUCT_NAME] },
+      { re: /The name `([^`]+)` comes from/g, expect: [PRODUCT_NAME] },
       { re: /Exported as `([^`]+)\/mcp`/g, expect: [PACKAGE_NAME] },
       { re: /Work-context ledger \(([^)]+)\)/g, expect: [PRODUCT_NAME] },
     ],

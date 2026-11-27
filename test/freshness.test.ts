@@ -13,7 +13,7 @@ async function setup() {
   return ledger;
 }
 
-describe("records that are no longer true (work 202 case)", () => {
+describe("records that are no longer true", () => {
   it("a close that leaves the old next action is reported where agents look, until it is fixed", async () => {
     const ledger = await setup();
     const closed = await ledger.setWorkContext({ work_id: "screen", status: "done", reason: "5차 통과" }, "claude-code");

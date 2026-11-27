@@ -1,4 +1,4 @@
-// 194 F194-01: a lock is never taken from a live owner, only a dead one on this host is reclaimed,
+// a lock is never taken from a live owner, only a dead one on this host is reclaimed,
 // and release leaves someone else's lock alone.
 
 import { execFile, spawn } from "node:child_process";
@@ -76,7 +76,7 @@ describe("record locks", () => {
   });
 });
 
-describe("a writer that stalls longer than 10 s inside its lock (194 reproduction)", () => {
+describe("a writer that stalls longer than 10 s inside its lock", () => {
   it("keeps every successful change and supersedes exactly once", async () => {
     const { root, logs, env } = await makeWorld({ logs: false });
     const ledger = new Ledger(root, { logs });

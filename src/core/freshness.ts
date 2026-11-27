@@ -29,7 +29,7 @@ export const CLOSED_WAITING_REASON = "closed, but still waiting on the user; cle
 
 /**
  * A work is done/dropped, still has a next action, and that next action was set (or the work created) before the
- * close (work 202). Changing both in one call is not flagged. Unreadable times are not flagged.
+ * close. Changing both in one call is not flagged. Unreadable times are not flagged.
  */
 export class ClosedWithOldNext extends FreshnessRule {
   readonly code = "closed_with_old_next" as const;
