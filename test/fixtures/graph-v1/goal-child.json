@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "minor": 1,
+  "root": "goal-child",
+  "generated_at": "2026-11-26T10:00:00+09:00",
+  "works": [
+    {
+      "id": "root",
+      "purpose": "상위 목표: 지속 가능한 작업 흐름",
+      "parent": null,
+      "status": "active",
+      "replaced_by": null,
+      "next_action": "남은 근거와 다음 실행을 확인한다",
+      "created_at": "2026-11-20T10:00:00+09:00",
+      "updated_at": "2026-11-25T10:00:00+09:00",
+      "last_event_at": "2026-11-25T10:00:00+09:00",
+      "top_level_confirmed": true,
+      "parent_linked_late": false
+    },
+    {
+      "id": "A",
+      "purpose": "처음 목표: 빠르게 검증하기",
+      "parent": "root",
+      "status": "dropped",
+      "replaced_by": "B",
+      "next_action": "남은 근거와 다음 실행을 확인한다",
+      "created_at": "2026-11-20T10:00:00+09:00",
+      "updated_at": "2026-11-25T10:00:00+09:00",
+      "last_event_at": "2026-11-25T10:00:00+09:00",
+      "top_level_confirmed": false,
+      "parent_linked_late": false
+    },
+    {
+      "id": "B",
+      "purpose": "바뀐 목표: 근거를 남기는 제품",
+      "parent": "root",
+      "status": "active",
+      "replaced_by": null,
+      "next_action": "남은 근거와 다음 실행을 확인한다",
+      "created_at": "2026-11-21T10:00:00+09:00",
+      "updated_at": "2026-11-25T10:00:00+09:00",
+      "last_event_at": "2026-11-25T10:00:00+09:00",
+      "top_level_confirmed": false,
+      "parent_linked_late": false
+    }
+  ],
+  "decisions": [
+    {
+      "id": "d-choice",
+      "work": "B",
+      "choice": "새 목표를 기본 진행 방향으로 삼는다",
+      "reason": "사용자가 다음 행동을 찾는 데 집중하기 위해",
+      "alternatives": [
+        "기존 목표를 그대로 유지한다",
+        "새 목표를 별도 프로젝트로 나눈다"
+      ],
+      "decided_by": "user",
+      "provenance": "user·manual",
+      "status": "current",
+      "supersedes": null,
+      "superseded_by": null,
+      "created_at": "2026-11-25T10:00:00+09:00",
+      "evidence": [
+        {
+          "client": "manual",
+          "session": "fixture-session",
+          "message": "fixture-message",
+          "quote": "새 목표가 기본이 되게 보여 주세요."
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "at": "2026-11-20T10:00:00+09:00",
+      "kind": "work_created",
+      "work": "root",
+      "ref": null,
+      "from": null,
+      "to": "root",
+      "reason": "목표를 기록했다",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-20T10:00:00+09:00",
+      "kind": "work_created",
+      "work": "A",
+      "ref": null,
+      "from": null,
+      "to": "A",
+      "reason": "목표를 기록했다",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-21T10:00:00+09:00",
+      "kind": "work_created",
+      "work": "B",
+      "ref": null,
+      "from": null,
+      "to": "B",
+      "reason": "목표를 기록했다",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-22T10:00:00+09:00",
+      "kind": "replaced_by_changed",
+      "work": "A",
+      "ref": null,
+      "from": null,
+      "to": "B",
+      "reason": "오너가 방향을 바꾸어 후속 목표로 이어간다",
+      "client": "cli"
+    },
+    {
+      "at": "2026-11-25T10:00:00+09:00",
+      "kind": "decision_recorded",
+      "work": "B",
+      "ref": "d-choice",
+      "from": null,
+      "to": "새 목표를 기본 진행 방향으로 삼는다",
+      "reason": "사용자가 다음 행동을 찾는 데 집중하기 위해",
+      "client": "cli"
+    }
+  ],
+  "coverage": {
+    "generated_at": "2026-11-26T10:00:00+09:00",
+    "last_record_at": "2026-11-25T10:00:00+09:00",
+    "ledger_started_at": "2026-11-20T10:00:00+09:00",
+    "files_read": 3,
+    "files_skipped": [],
+    "entries_skipped": [],
+    "truncated": {
+      "works": 0,
+      "decisions": 0,
+      "events": 0
+    }
+  },
+  "activity": [
+    {
+      "date": "2026-11-19",
+      "commits": 4,
+      "commits_linked": 0,
+      "ledger_events": 0
+    },
+    {
+      "date": "2026-11-24",
+      "commits": 2,
+      "commits_linked": 0,
+      "ledger_events": 0
+    }
+  ]
+}

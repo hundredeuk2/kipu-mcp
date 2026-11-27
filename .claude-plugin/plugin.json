@@ -1,0 +1,24 @@
+{
+  "name": "kipu",
+  "version": "0.0.0",
+  "author": { "name": "hundredeuk2" },
+  "description": "Work-context ledger: the MCP server plus hooks that keep the record true (a fresh summary at session start and after compaction, and a check before stopping that this session's commits are reflected).",
+  "mcpServers": {
+    "kipu": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/mcp/main.js"]
+    }
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/cli/main.js\" hook session-start", "timeout": 30 }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/cli/main.js\" hook stop", "timeout": 30 }]
+      }
+    ]
+  }
+}

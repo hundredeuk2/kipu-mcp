@@ -1,0 +1,46 @@
+import { expect, test } from 'claude-code/testing'
+
+import shop from './shop.ts'
+
+// A synthetic project (shop: product → cart, search) as `kipu map --format rows` prints it; no real ledger is read.
+const PANE = {
+  plugin: 'ledger-map',
+  component: 'Pane',
+  requestId: 'ledger-map',
+  props: { title: 'Goal map', isFocused: false, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} },
+} as const
+
+test('the pane draws the project map from the map command, what waits on the person first, folding next-action rows, on every surface', async ($, on) => {
+  const runs: string[][] = []
+  on('command.register', () => ({ value: { command: 'goal-map' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('clock.every', () => ({ value: undefined }))
+  on('clock.now', () => ({ value: 0 }))
+  on('session.cwd', () => ({ value: '/work/shop' }))
+  on('fs.stat', () => ({ value: { isFile: true } }))
+  on('process.run', (_, e) => {
+    runs.push([...e.argv])
+    if (e.argv[0] === 'kipu') return { value: { exitCode: 127, stdout: '', stderr: 'not found', isStdoutTruncated: false, isStderrTruncated: false } } // not on PATH
+    if (e.argv[0] === 'git') return { value: { exitCode: 0, stdout: '/work/shop\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    return { value: { exitCode: 0, stdout: JSON.stringify(shop), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'goal-map' })
+  expect(runs).toContainEqual(['node', '/work/shop/dist/cli/main.js', 'map', '--format', 'rows'])
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect(await ui.find({ type: 'Text', text: /장바구니/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /Ledger started · shop/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /^Waiting on you$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /결제사 선택/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /Recorded as active · 결제 연동/ })).toBeTruthy() // the head says what to do now
+    expect(await ui.find({ type: 'Text', text: /Next action changed/ })).toBeFalsy() // next-action changes, folded
+    await ui.press({ key: 'fold' })
+    expect(await ui.find({ type: 'Text', text: /Next action changed · 결제 연동/ })).toBeTruthy()
+    await ui.press({ key: 'fold' })
+    await ui.unmount()
+  }
+})

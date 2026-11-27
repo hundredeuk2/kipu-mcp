@@ -1,0 +1,183 @@
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
+
+import type { MapCell, MapRow, MapView, MapWaiting } from '../types'
+
+// The goal map of the session's project, beside the chat. The map itself comes from the ledger's own
+// `kipu map` command (rows format): the same layout and labels the browser draws, as rows of cells. It is
+// asked again every few seconds with the last version, so an unchanged ledger costs one directory walk.
+
+const PANE = 'ledger-map'
+const TITLE = 'Goal map'
+// `kipu` on PATH, else the package built inside the session's repository
+const IN_REPO_CLI = 'dist/cli/main.js'
+const POLL_MS = 3_000
+const PALETTE = ['#4c8dff', '#e0529c', '#3fb950', '#f0883e', '#a371f7', '#2bb5b5', '#d4a72c']
+
+// Change the tag when MapView changes: it declines what an earlier version stored, which outlives a reload.
+const view = atom({ plugin: 'ledger-map', key: 'view' } as const, { status: 'none', reason: 'Reading the ledger…' } as MapView, { shape: 'view-2' })
+const folded = atom({ plugin: 'ledger-map', key: 'folded' } as const, true)
+const offset = atom({ plugin: 'ledger-map', key: 'offset' } as const, 0)
+
+type MapAnswer =
+  | { status: 'unchanged'; version: string }
+  | { status: 'no_project' }
+  | { status: 'ok'; version: string; root: string; rows: MapRow[]; waiting?: MapWaiting[] }
+
+const laneColor = (lane: number | null) => (lane === null ? undefined : PALETTE[lane % PALETTE.length])
+
+/** Consecutive cells of one colour as one run, so a row is a handful of texts, not one per cell. */
+function runs(cells: MapCell[]) {
+  const out: { text: string; lane: number | null }[] = []
+  for (const c of cells) {
+    const last = out[out.length - 1]
+    const lane = c.text.trim() ? c.lane : null
+    if (last && last.lane === lane) last.text += c.text
+    else out.push({ text: c.text, lane })
+  }
+  return out
+}
+
+const shortTime = (at: string | null) => {
+  if (!at) return '           '
+  const d = new Date(at)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+function show($: EngineInterface, next: MapView) {
+  return update($, view, () => next)
+}
+
+let version = ''
+let command: { cwd: string; argv: string[] | null } | null = null
+
+/** How to run the CLI for this folder, found once per folder. */
+async function mapCommand($: EngineInterface, cwd: string): Promise<string[] | null> {
+  if (command?.cwd === cwd) return command.argv
+  let argv: string[] | null = null
+  const onPath = await $.process.run(['kipu', '--help'], { cwd, timeoutMs: 5_000 }).catch(() => null)
+  if (onPath?.exitCode === 0) argv = ['kipu']
+  else {
+    const top = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd, timeoutMs: 5_000 }).catch(() => null)
+    const cli = top?.exitCode === 0 ? `${top.stdout.trim()}/${IN_REPO_CLI}` : null
+    if (cli && (await $.fs.stat(cli).catch(() => null))) argv = ['node', cli]
+  }
+  command = { cwd, argv }
+  return argv
+}
+let lastCwd = ''
+
+let running: Promise<void> | null = null
+
+/** One read at a time; a forced refresh (`/goal-map`) waits for the read in flight, then reads again. */
+function refresh($: EngineInterface, force = false): Promise<void> {
+  if (running) return force ? running.then(() => refresh($, true)) : running
+  running = readMap($, force).finally(() => {
+    running = null
+  })
+  return running
+}
+
+async function readMap($: EngineInterface, force: boolean) {
+  try {
+    const cwd = await $.session.cwd()
+    if (cwd !== lastCwd || force) version = ''
+    lastCwd = cwd
+    const command = await mapCommand($, cwd)
+    if (!command) {
+      await show($, { status: 'none', reason: `No kipu here: install it on PATH, or build the package (${IN_REPO_CLI}).` })
+      return
+    }
+    const ran = await $.process.run([...command, 'map', '--format', 'rows', ...(version ? ['--since', version] : [])], { cwd, timeoutMs: 20_000 })
+    if (ran.exitCode !== 0) throw new Error(ran.stderr.trim().split('\n')[0] || `exit ${ran.exitCode}`)
+    const answer = JSON.parse(ran.stdout) as MapAnswer
+    if (answer.status === 'unchanged') return
+    if (answer.status === 'no_project') {
+      version = ''
+      await show($, { status: 'none', reason: 'This folder is not a git repository.' })
+      return
+    }
+    version = answer.version
+    const readAt = await $.clock.now()
+    await show($, { status: 'ok', root: answer.root, rows: answer.rows, waiting: answer.waiting ?? [], readAt })
+  } catch (error) {
+    version = ''
+    await show($, { status: 'none', reason: `The map could not be read: ${String(error).slice(0, 200)}` })
+  }
+}
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({ name: 'goal-map', description: "Show this project's kipu goal map beside the chat" })
+    void $.ui.open({ id: PANE, title: TITLE })
+    void refresh($)
+    $.clock.every(POLL_MS, () => void refresh($))
+
+    return next(e)
+  })
+
+  on('command.run', { command: 'goal-map' }, async $ => {
+    await $.ui.open({ id: PANE, title: TITLE })
+    await refresh($, true)
+
+    return { text: 'Goal map pane opened.' }
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const { Box, Text, Button } = $.ui.resolve(e)
+    const map = await read($, view)
+    if (map.status !== 'ok') return <Text dimColor>{map.reason}</Text>
+
+    const isFolded = await read($, folded)
+    // Folded: next-action changes stay in the work's own line; the map keeps creation, decisions, state and links.
+    const rows = map.rows.filter(r => !(isFolded && r.node?.kind === 'next_changed'))
+    // what the person has to answer stays on top, whatever page of the map is shown
+    const room = Math.max(3, (e.viewport?.rows ?? 30) - 3 - (map.waiting.length ? map.waiting.length + 1 : 0))
+    const start = Math.min(await read($, offset), Math.max(0, rows.length - room))
+    const shown = rows.slice(start, start + room)
+    const hidden = map.rows.length - rows.length
+
+    return (
+      <Box flexDirection="column">
+        <Box>
+          <Text weight="bold">{map.root} </Text>
+          <Button key="fold" hotkey="f" label={isFolded ? `next actions folded (${hidden})` : 'next actions shown'} onPress={() => update($, folded, f => !f)} />
+          <Text> </Text>
+          {start > 0 && <Button key="newer" hotkey="k" label="▲ newer" onPress={() => update($, offset, o => Math.max(0, o - room))} />}
+          {start + room < rows.length && <Button key="older" hotkey="j" label={`▼ older (${rows.length - start - room})`} onPress={() => update($, offset, o => o + room)} />}
+        </Box>
+        {map.waiting.length > 0 && (
+          <Box flexDirection="column">
+            <Text weight="bold">Waiting on you</Text>
+            {map.waiting.map(w => (
+              <Box key={`w-${w.work}`}>
+                <Text wrap="truncate-end">
+                  <Text color={laneColor(w.lane)} inverse>{` ${w.work} `}</Text>
+                  <Text> {w.ask}</Text>
+                </Text>
+              </Box>
+            ))}
+          </Box>
+        )}
+        {shown.map((row, i) => (
+          <Box key={`r${start + i}`}>
+            <Text wrap="truncate-end">
+              {runs(row.cells).map(run => (
+                <Text color={laneColor(run.lane)}>{run.text}</Text>
+              ))}
+              {row.node && <Text dimColor> {shortTime(row.node.at)} </Text>}
+              {row.node?.head && row.node.work && (
+                <Text color={laneColor(row.node.lane)} inverse>
+                  {` ${row.node.work} `}
+                </Text>
+              )}
+              {row.node?.waiting && <Text weight="bold"> ? </Text>}
+              {row.node && <Text dimColor={row.node.kind === 'next_changed'}> {row.node.label} · {row.node.title}</Text>}
+            </Text>
+          </Box>
+        ))}
+      </Box>
+    )
+  })
+}

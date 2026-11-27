@@ -1,0 +1,5 @@
+# ~/.codex/config.toml
+[mcp_servers.kipu]
+command = "node"
+args = ["/absolute/path/to/kipu-mcp/dist/mcp/main.js"]
+env = { KIPU_ROOT = "/absolute/path/to/your/repo" }

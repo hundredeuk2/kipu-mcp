@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node /absolute/path/to/kipu-mcp/dist/cli/main.js hook session-start"
+          }
+        ]
+      }
+    ]
+  }
+}

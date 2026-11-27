@@ -1,0 +1,10 @@
+{
+  "extends": "./.orca/types/tsconfig.json",
+  "compilerOptions": {
+    // the worker is Node: the typings come from the kipu package's own node_modules
+    "typeRoots": ["./.orca/types", "../../node_modules/@types"],
+    "preserveSymlinks": false,
+    "types": ["orca", "orca-host", "orca-frame", "orca-worker", "orca-services", "orca-testing", "node"]
+  },
+  "include": ["src"]
+}

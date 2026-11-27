@@ -1,0 +1,291 @@
+{
+  "version": 1,
+  "minor": 1,
+  "root": "Direction changes · synthetic fixture",
+  "generated_at": "2026-11-26T11:00:00+09:00",
+  "works": [
+    {
+      "id": "product",
+      "purpose": "목표 product: 검토 가능한 다음 단계 만들기",
+      "status": "active",
+      "parent": null,
+      "replaced_by": null,
+      "next_action": "실제 사용 흐름을 확인한다",
+      "created_at": "2026-11-20T00:00:00.000Z",
+      "updated_at": "2026-11-25T13:20:00.000Z",
+      "last_event_at": "2026-11-25T13:20:00.000Z",
+      "top_level_confirmed": true,
+      "parent_linked_late": false
+    },
+    {
+      "id": "database",
+      "purpose": "목표 database: 검토 가능한 다음 단계 만들기",
+      "status": "dropped",
+      "parent": "product",
+      "replaced_by": "files",
+      "next_action": "근거를 읽고 다음 행동을 정한다",
+      "created_at": "2026-11-20T00:10:00.000Z",
+      "updated_at": "2026-11-20T00:35:00.000Z",
+      "last_event_at": "2026-11-20T00:35:00.000Z",
+      "top_level_confirmed": false,
+      "parent_linked_late": false
+    },
+    {
+      "id": "files",
+      "purpose": "목표 files: 검토 가능한 다음 단계 만들기",
+      "status": "active",
+      "parent": "product",
+      "replaced_by": null,
+      "next_action": "근거를 읽고 다음 행동을 정한다",
+      "created_at": "2026-11-20T00:30:00.000Z",
+      "updated_at": "2026-11-20T00:50:00.000Z",
+      "last_event_at": "2026-11-20T00:50:00.000Z",
+      "top_level_confirmed": false,
+      "parent_linked_late": true
+    },
+    {
+      "id": "spike",
+      "purpose": "목표 spike: 검토 가능한 다음 단계 만들기",
+      "status": "done",
+      "parent": "files",
+      "replaced_by": null,
+      "next_action": "근거를 읽고 다음 행동을 정한다",
+      "created_at": "2026-11-20T00:40:00.000Z",
+      "updated_at": "2026-11-20T01:00:00.000Z",
+      "last_event_at": "2026-11-20T01:00:00.000Z",
+      "top_level_confirmed": false,
+      "parent_linked_late": false
+    },
+    {
+      "id": "unlinked",
+      "purpose": "목표 unlinked: 검토 가능한 다음 단계 만들기",
+      "status": "blocked",
+      "parent": null,
+      "replaced_by": null,
+      "next_action": "근거를 읽고 다음 행동을 정한다",
+      "created_at": "2026-11-20T01:10:00.000Z",
+      "updated_at": "2026-11-20T01:20:00.000Z",
+      "last_event_at": "2026-11-20T01:20:00.000Z",
+      "top_level_confirmed": false,
+      "parent_linked_late": false
+    }
+  ],
+  "decisions": [
+    {
+      "id": "d-sql",
+      "work": "database",
+      "choice": "SQLite를 사용한다",
+      "reason": "설치와 검토 비용을 줄이기 위해",
+      "decided_by": "agent",
+      "provenance": "agent",
+      "status": "superseded",
+      "supersedes": null,
+      "superseded_by": "d-files",
+      "created_at": "2026-11-20T00:15:00.000Z",
+      "evidence": []
+    },
+    {
+      "id": "d-files",
+      "work": "files",
+      "choice": "SQLite 대신 마크다운 파일로 바꾼다",
+      "reason": "공개 저장소에서 별도 DB 의존 없이 검토하기 위해",
+      "decided_by": "user",
+      "provenance": "user·log",
+      "status": "current",
+      "supersedes": "d-sql",
+      "superseded_by": null,
+      "created_at": "2026-11-20T00:32:00.000Z",
+      "evidence": [
+        {
+          "client": "codex",
+          "session": "synthetic-session",
+          "message": "d-files",
+          "quote": "먼저 한 파일로 검토해 봅시다."
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "at": "2026-11-20T00:00:00.000Z",
+      "kind": "work_created",
+      "work": "product",
+      "ref": null,
+      "from": "",
+      "to": "active",
+      "reason": "",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-20T00:10:00.000Z",
+      "kind": "work_created",
+      "work": "database",
+      "ref": null,
+      "from": "",
+      "to": "active",
+      "reason": "",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-20T00:15:00.000Z",
+      "kind": "decision_recorded",
+      "work": "database",
+      "ref": "d-sql",
+      "from": "",
+      "to": "SQLite",
+      "reason": "시제품 선택",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-20T00:30:00.000Z",
+      "kind": "work_created",
+      "work": "files",
+      "ref": null,
+      "from": "",
+      "to": "active",
+      "reason": "",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-20T00:32:00.000Z",
+      "kind": "decision_recorded",
+      "work": "files",
+      "ref": "d-files",
+      "from": "",
+      "to": "마크다운",
+      "reason": "별도 DB 의존을 줄인다",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-20T00:33:00.000Z",
+      "kind": "decision_superseded",
+      "work": "files",
+      "ref": "d-files",
+      "from": "SQLite를 사용한다",
+      "to": "SQLite 대신 마크다운 파일로 바꾼다",
+      "reason": "방향을 파일 기반으로 바꾼다",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-20T00:34:00.000Z",
+      "kind": "replaced_by_changed",
+      "work": "database",
+      "ref": null,
+      "from": "",
+      "to": "files",
+      "reason": "파일 기반으로 이어 간다",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-20T00:35:00.000Z",
+      "kind": "status_changed",
+      "work": "database",
+      "ref": null,
+      "from": "active",
+      "to": "dropped",
+      "reason": "대신 files에서 진행한다",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-20T00:40:00.000Z",
+      "kind": "work_created",
+      "work": "spike",
+      "ref": null,
+      "from": "",
+      "to": "active",
+      "reason": "",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-20T00:50:00.000Z",
+      "kind": "parent_changed",
+      "work": "files",
+      "ref": null,
+      "from": "",
+      "to": "product",
+      "reason": "제품 방향에 사후 연결",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-20T01:00:00.000Z",
+      "kind": "status_changed",
+      "work": "spike",
+      "ref": null,
+      "from": "active",
+      "to": "done",
+      "reason": "fixture 점검을 마쳤다",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-20T01:10:00.000Z",
+      "kind": "work_created",
+      "work": "unlinked",
+      "ref": null,
+      "from": "",
+      "to": "active",
+      "reason": "",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-20T01:20:00.000Z",
+      "kind": "status_changed",
+      "work": "unlinked",
+      "ref": null,
+      "from": "active",
+      "to": "blocked",
+      "reason": "상위 목표를 확인해야 한다",
+      "client": "codex"
+    },
+    {
+      "at": "2026-11-25T13:20:00.000Z",
+      "kind": "next_changed",
+      "work": "product",
+      "ref": null,
+      "from": "시제품 검토",
+      "to": "실제 사용 흐름을 확인한다",
+      "reason": "다음 검토를 준비한다",
+      "client": "codex"
+    }
+  ],
+  "coverage": {
+    "last_record_at": "2026-11-25T13:20:00.000Z",
+    "files_read": 7,
+    "files_skipped": [
+      {
+        "path": "work/broken.md",
+        "reason": "Invalid frontmatter"
+      }
+    ],
+    "truncated": {
+      "works": 0,
+      "decisions": 0,
+      "events": 0
+    }
+  },
+  "activity": [
+    {
+      "date": "2026-11-20",
+      "commits": 3,
+      "commits_linked": 1,
+      "ledger_events": 13
+    },
+    {
+      "date": "2026-11-21",
+      "commits": 5,
+      "commits_linked": 0,
+      "ledger_events": 0
+    },
+    {
+      "date": "2026-11-22",
+      "commits": 2,
+      "commits_linked": 1,
+      "ledger_events": 0
+    },
+    {
+      "date": "2026-11-25",
+      "commits": 1,
+      "commits_linked": 1,
+      "ledger_events": 1
+    }
+  ]
+}

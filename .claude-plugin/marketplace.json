@@ -1,0 +1,12 @@
+{
+  "name": "kipu-local",
+  "owner": { "name": "hundredeuk2" },
+  "description": "Local marketplace for the kipu plugin in this repository",
+  "plugins": [
+    {
+      "name": "kipu",
+      "source": "./",
+      "description": "Work-context ledger MCP server with session-start and stop hooks"
+    }
+  ]
+}
