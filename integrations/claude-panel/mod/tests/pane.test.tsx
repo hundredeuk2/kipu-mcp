@@ -18,6 +18,7 @@ test('the pane draws the project map from the map command, what waits on the per
   on('clock.now', () => ({ value: 0 }))
   on('session.cwd', () => ({ value: '/work/shop' }))
   on('fs.stat', () => ({ value: { isFile: true } }))
+  on('fs.read', () => ({ value: JSON.stringify({ name: '@hundredeuk2/kipu-mcp' }) }))
   on('process.run', (_, e) => {
     runs.push([...e.argv])
     if (e.argv[0] === 'kipu') return { value: { exitCode: 127, stdout: '', stderr: 'not found', isStdoutTruncated: false, isStderrTruncated: false } } // not on PATH
@@ -43,4 +44,28 @@ test('the pane draws the project map from the map command, what waits on the per
     await ui.press({ key: 'fold' })
     await ui.unmount()
   }
+})
+
+test("another project's dist/cli/main.js is never run", async ($, on) => {
+  const runs: string[][] = []
+  on('command.register', () => ({ value: { command: 'goal-map' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('clock.every', () => ({ value: undefined }))
+  on('clock.now', () => ({ value: 0 }))
+  on('session.cwd', () => ({ value: '/work/other' }))
+  on('fs.stat', () => ({ value: { isFile: true } }))
+  on('fs.read', () => ({ value: JSON.stringify({ name: 'some-other-cli' }) }))
+  on('process.run', (_, e) => {
+    runs.push([...e.argv])
+    if (e.argv[0] === 'kipu') return { value: { exitCode: 127, stdout: '', stderr: 'not found', isStdoutTruncated: false, isStderrTruncated: false } }
+    return { value: { exitCode: 0, stdout: '/work/other\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/work/other', surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'goal-map' })
+  expect(runs.some(argv => argv[0] === 'node')).toBe(false)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /No kipu here/ })).toBeTruthy()
+  await ui.unmount()
 })

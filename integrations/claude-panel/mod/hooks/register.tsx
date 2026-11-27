@@ -11,6 +11,8 @@ const PANE = 'ledger-map'
 const TITLE = 'Goal map'
 // `kipu` on PATH, else the package built inside the session's repository
 const IN_REPO_CLI = 'dist/cli/main.js'
+// the in-repo build runs only in kipu's own repository: any other project's dist/cli/main.js is not ours to run
+const KIPU_PACKAGE = '@hundredeuk2/kipu-mcp'
 const POLL_MS = 3_000
 const PALETTE = ['#4c8dff', '#e0529c', '#3fb950', '#f0883e', '#a371f7', '#2bb5b5', '#d4a72c']
 
@@ -60,7 +62,9 @@ async function mapCommand($: EngineInterface, cwd: string): Promise<string[] | n
   if (onPath?.exitCode === 0) argv = ['kipu']
   else {
     const top = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd, timeoutMs: 5_000 }).catch(() => null)
-    const cli = top?.exitCode === 0 ? `${top.stdout.trim()}/${IN_REPO_CLI}` : null
+    const root = top?.exitCode === 0 ? top.stdout.trim() : null
+    const pkg = root ? await $.fs.read(`${root}/package.json`).then(t => JSON.parse(String(t)) as { name?: unknown }).catch(() => null) : null
+    const cli = root && pkg?.name === KIPU_PACKAGE ? `${root}/${IN_REPO_CLI}` : null
     if (cli && (await $.fs.stat(cli).catch(() => null))) argv = ['node', cli]
   }
   command = { cwd, argv }

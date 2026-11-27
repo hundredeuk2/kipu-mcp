@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readWorkCommits } from "../src/core/activity.ts";
+import { FreshnessPolicy } from "../src/core/freshness.ts";
 import { Ledger } from "../src/core/ledger.ts";
 import { markSessionStart } from "../src/hook/state.ts";
 import { StopHook } from "../src/hook/hooks.ts";
@@ -28,7 +29,7 @@ async function world() {
   };
   const state = join(base, "state");
   await markSessionStart(state, "s1", new Date(SESSION_START));
-  const run = (stdin: Record<string, unknown>) => new StopHook().run({ stdin: JSON.stringify({ cwd: root, session_id: "s1", ...stdin }), cwd: "/", logs, stateDir: state });
+  const run = (stdin: Record<string, unknown>, hook = new StopHook()) => hook.run({ stdin: JSON.stringify({ cwd: root, session_id: "s1", ...stdin }), cwd: "/", logs, stateDir: state });
   return { base, root, commit, at, run };
 }
 
@@ -72,6 +73,14 @@ describe("Stop hook: commits in this session whose work the ledger does not refl
     await w.at("2026-11-27T10:30:00Z").setWorkContext({ work_id: "c", status: "done", reason: "통과" }, "cli");
     w.commit("2026-11-27T10:31:00Z", "docs: accept c\n\nLedger-Work: c");
     expect(JSON.parse(await w.run({})).reason).toContain("- c: closed with its old next action");
+  });
+
+  it("decides staleness with the freshness policy it was given", async () => {
+    const w = await world();
+    await w.at("2026-11-27T09:00:00Z").setWorkContext({ work_id: "c", purpose: "닫힌 작업", next_action: "결함 수정 → 재검증" }, "cli");
+    await w.at("2026-11-27T10:30:00Z").setWorkContext({ work_id: "c", status: "done", reason: "통과" }, "cli");
+    w.commit("2026-11-27T10:31:00Z", "docs: accept c\n\nLedger-Work: c");
+    expect(await w.run({}, new StopHook(new FreshnessPolicy([])))).toBe(""); // no rules: nothing is stale
   });
 
   it("a long session: an early commit behind 200 later ones without a trailer is still checked (F204-01)", async () => {

@@ -15,6 +15,7 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import type { Readable, Transform } from "node:stream";
 import * as zlib from "node:zlib";
 import { projectScope, type ProjectScope } from "../scope.ts";
 import { normalizeForMatch } from "../text.ts";
@@ -68,6 +69,8 @@ export interface ListOptions {
 export interface Skipped {
   unknownFormat: number;
   noCwd: number;
+  /** compressed session files this Node cannot read */
+  needsZstd?: number;
 }
 
 const SAFE_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -116,6 +119,7 @@ export abstract class SessionLogSource {
     const parts: string[] = [];
     if (s.unknownFormat) parts.push(`${s.unknownFormat} session file(s) in an unrecognized format`);
     if (s.noCwd) parts.push(`${s.noCwd} session file(s) whose project could not be determined`);
+    if (s.needsZstd) parts.push(`${s.needsZstd} compressed session file(s) need Node 22.15 or newer`);
     return parts.join("; ");
   }
 
@@ -129,7 +133,7 @@ export abstract class SessionLogSource {
   }
 
   /** Whether this Node can read zstd-compressed logs (`.jsonl.zst`; zlib has zstd from Node 22.15 / 23.8). */
-  protected static get readsZstd(): boolean {
+  protected get readsZstd(): boolean {
     return typeof (zlib as { createZstdDecompress?: unknown }).createZstdDecompress === "function";
   }
 
@@ -139,12 +143,21 @@ export abstract class SessionLogSource {
    */
   protected async *jsonLines(path: string): AsyncGenerator<{ n: number; obj: Record<string, unknown> | null }> {
     const file = createReadStream(path);
-    const input = path.endsWith(".zst") ? file.pipe((zlib as unknown as { createZstdDecompress(): NodeJS.ReadWriteStream }).createZstdDecompress()) : file;
+    const unzip = path.endsWith(".zst") ? (zlib as unknown as { createZstdDecompress(): Transform }).createZstdDecompress() : null;
+    // pipe() does not pass a read error on: hand it to the stream being read, so the loop below throws it
+    if (unzip) file.on("error", (e) => unzip.destroy(e));
+    const input: Readable = unzip ? file.pipe(unzip) : file;
     input.setEncoding("utf8");
     const rl = createInterface({ input, crlfDelay: Infinity });
+    const failed = new Promise<never>((_, reject) => input.once("error", reject));
+    failed.catch(() => undefined); // read through the race below; never an unhandled rejection
     let n = 0;
+    const lines = rl[Symbol.asyncIterator]();
     try {
-      for await (const line of rl) {
+      for (;;) {
+        const next = await Promise.race([lines.next(), failed]);
+        if (next.done) break;
+        const line = next.value;
         n++;
         if (line.trim() === "") continue;
         let obj: Record<string, unknown> | null = null;
@@ -158,6 +171,8 @@ export abstract class SessionLogSource {
       }
     } finally {
       rl.close();
+      file.destroy();
+      unzip?.destroy();
     }
   }
 

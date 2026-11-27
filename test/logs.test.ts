@@ -1,8 +1,9 @@
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
-import { zstdCompressSync } from "node:zlib";
+import * as zlib from "node:zlib";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ClaudeCodeLogs } from "../src/core/logs/claude-code.ts";
+import { CodexLogs } from "../src/core/logs/codex.ts";
 import { SessionLogs } from "../src/core/logs/session-logs.ts";
 import { CLAUDE_SESSION, CODEX_SESSION, makeWorld } from "./helpers.ts";
 
@@ -157,14 +158,16 @@ describe("Codex adapter: current rollout format", () => {
       .map((l) => JSON.stringify(l))
       .join("\n") + "\n";
 
-  it("reads the person's words from item_completed, once, in plain and compressed rollouts", async () => {
+  const zstd = (zlib as { zstdCompressSync?: (b: Buffer) => Buffer }).zstdCompressSync;
+
+  it.skipIf(!zstd)("reads the person's words from item_completed, once, in plain and compressed rollouts", async () => {
     const { logs, root } = await makeWorld({ logs: false });
     const day = join(logs.codexDir, "sessions", "2026", "11", "27");
     await mkdir(day, { recursive: true });
     const plain = "55555555-0000-4000-8000-000000000005";
     const packed = "66666666-0000-4000-8000-000000000006";
     await writeFile(join(day, `rollout-2026-11-27T10-00-00-${plain}.jsonl`), rollout(plain, root));
-    await writeFile(join(day, `rollout-2026-11-27T09-00-00-${packed}.jsonl.zst`), zstdCompressSync(Buffer.from(rollout(packed, root))));
+    await writeFile(join(day, `rollout-2026-11-27T09-00-00-${packed}.jsonl.zst`), zstd!(Buffer.from(rollout(packed, root))));
     const codex = SessionLogs.fromEnv(logs);
 
     for (const session of [plain, packed]) {
@@ -176,5 +179,58 @@ describe("Codex adapter: current rollout format", () => {
       [plain, "line:3"],
       [packed, "line:3"],
     ]);
+  });
+
+  it.skipIf(!zstd)("a compressed rollout that cannot be read is skipped or reported, never a crash", async () => {
+    const { logs, root } = await makeWorld({ logs: false });
+    const day = join(logs.codexDir, "sessions", "2026", "11", "27");
+    const session = "77777777-0000-4000-8000-000000000007";
+    // a directory where a rollout file should be: opening it fails (EISDIR) like an unreadable or vanished file
+    await mkdir(join(day, `rollout-2026-11-27T11-00-00-${session}.jsonl.zst`), { recursive: true });
+    const codex = SessionLogs.fromEnv(logs);
+    expect(["ok", "unavailable"]).toContain((await codex.list("codex", root)).status);
+    expect((await codex.find("codex", root, session, "line:1")).status).toBe("unavailable");
+  });
+
+  it.skipIf(!zstd)("one corrupt compressed rollout is counted and skipped; the other sessions still list", async () => {
+    const { logs, root } = await makeWorld({ logs: false });
+    const day = join(logs.codexDir, "sessions", "2026", "11", "27");
+    await mkdir(day, { recursive: true });
+    const good = "88888888-0000-4000-8000-000000000008";
+    await writeFile(join(day, `rollout-2026-11-27T10-00-00-${good}.jsonl`), rollout(good, root));
+    await writeFile(join(day, "rollout-2026-11-27T12-00-00-99999999-0000-4000-8000-000000000009.jsonl.zst"), "not zstd at all");
+    const listed = await SessionLogs.fromEnv(logs).list("codex", root);
+    expect(listed).toMatchObject({ status: "ok", skipped: "1 session file(s) in an unrecognized format" });
+    expect(listed.status === "ok" && listed.messages.map((m) => m.session)).toEqual([good]);
+  });
+
+  it("a subagent's thread holds its parent agent's prompt, not the person's words", async () => {
+    const { logs, root } = await makeWorld({ logs: false });
+    const day = join(logs.codexDir, "sessions", "2026", "11", "27");
+    await mkdir(day, { recursive: true });
+    const sub = "aaaaaaaa-0000-4000-8000-00000000000a";
+    const lines = rollout(sub, root).split("\n");
+    lines[0] = JSON.stringify({ type: "session_meta", payload: { id: sub, cwd: root, source: { subagent: { thread_spawn: { parent_thread_id: "p" } } } } });
+    await writeFile(join(day, `rollout-2026-11-27T13-00-00-${sub}.jsonl`), lines.join("\n"));
+    const codex = SessionLogs.fromEnv(logs);
+    expect(await codex.find("codex", root, sub, "line:3")).toMatchObject({ status: "found", msg: { role: "other" } });
+    expect(await codex.find("codex", root, sub, "line:4")).toMatchObject({ status: "found", msg: { role: "other" } });
+    expect(await codex.list("codex", root)).toEqual({ status: "ok", messages: [] });
+  });
+
+  it("without zstd in this Node, a compressed session is said to need a newer Node, not to be missing", async () => {
+    const { logs, root } = await makeWorld({ logs: false });
+    const day = join(logs.codexDir, "sessions", "2026", "11", "27");
+    await mkdir(day, { recursive: true });
+    const packed = "bbbbbbbb-0000-4000-8000-00000000000b";
+    await writeFile(join(day, `rollout-2026-11-27T14-00-00-${packed}.jsonl.zst`), "compressed");
+    class OldNodeCodexLogs extends CodexLogs {
+      protected override get readsZstd() {
+        return false;
+      }
+    }
+    const old = new OldNodeCodexLogs(logs.codexDir);
+    expect(await old.find(root, packed, "line:3")).toEqual({ status: "unavailable", reason: "compressed codex sessions need Node 22.15 or newer" });
+    expect(await old.list(root)).toEqual({ status: "unavailable", reason: "1 compressed session file(s) need Node 22.15 or newer" });
   });
 });
