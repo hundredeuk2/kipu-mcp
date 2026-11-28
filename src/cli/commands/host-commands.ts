@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { findRepoRoot, NO_REPO_MESSAGE, resolveRoot } from "../../core/index.ts";
-import { CLI_NAME, ENV_ROOT, MCP_SERVER_NAME, PACKAGE_NAME, WORK_TRAILER } from "../../name.ts";
+import { CLI_NAME, ENV_CLIENT, ENV_ROOT, MCP_SERVER_NAME, PACKAGE_NAME, WORK_TRAILER } from "../../name.ts";
 import { SessionStartHook, StopHook, type AgentHook } from "../../hook/hooks.ts";
 import { UsageError, type CliArgs } from "../args.ts";
 import { CliCommand, type CliIo } from "../command.ts";
@@ -124,7 +124,8 @@ export class WatchCommand extends CliCommand {
       io.out(`${frame.lines.join("\n")}\n`);
       return 0;
     }
-    await new MapWatch(reader, ledger, new ProcessTerminal(), palette).run();
+    const client = io.env[ENV_CLIENT] || "cli";
+    await new MapWatch(reader, ledger, new ProcessTerminal(), palette, { log: (tool) => ledger.logUsage(tool, client, 1, true) }).run();
     return 0;
   }
 }

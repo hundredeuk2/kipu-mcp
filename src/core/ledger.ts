@@ -132,6 +132,11 @@ export class Ledger {
   show(id: string, kind?: RecordKind): Promise<RecordDetailResult | null> {
     return this.#detail.show(id, kind);
   }
+  /** Decisions counted by provenance, over all of them (for `stats`). */
+  provenanceCounts(): Promise<Record<string, number>> {
+    return this.#detail.provenanceCounts();
+  }
+
 
   resume(input: { work_id?: string }) {
     return this.#resume.resume(input);

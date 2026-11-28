@@ -6,7 +6,11 @@ export function layoutGoalMap(g:GoalGraph, now=Date.now()) {
   const ROW=32,LANE=24,LEFT=56;
   const known=new Set(['work_created','status_changed','next_changed','parent_changed','decision_recorded','decision_superseded','purpose_changed','replaced_by_changed','top_level_changed']);
   const works=new Map(g.works.map(w=>[w.id,w]));
-  const events=g.events.map((e,index)=>({e,index})).filter(r=>known.has(r.e.kind)&&works.has(r.e.work));
+  // a goal link or top-level mark written with the work itself (the creating call stamps them with the work's own
+  // creation time) is part of its creation row; one set by a later call, even a second later, keeps its row
+  const atCreation=(e:GoalGraph['events'][number])=>{const w=works.get(e.work);return !!w&&((e.kind==='parent_changed'&&!e.from&&!!e.to&&!w.parent_linked_late)||(e.kind==='top_level_changed'&&(!e.from||e.from==='false')&&e.to==='true'))&&Date.parse(e.at)===Date.parse(w.created_at);};
+  const readable=g.events.map((e,index)=>({e,index})).filter(r=>known.has(r.e.kind)&&works.has(r.e.work));
+  const events=readable.filter(r=>!atCreation(r.e));
   const outgoing=new Map<string,string>();
   for(const w of g.works)if(w.status==='dropped'&&w.replaced_by&&works.has(w.replaced_by)&&w.replaced_by!==w.id)outgoing.set(w.id,w.replaced_by);
   const terminal=(id:string)=>{const seen=new Set<string>();while(outgoing.has(id)&&!seen.has(id)){seen.add(id);id=outgoing.get(id)!;}return id;};
@@ -130,5 +134,5 @@ export function layoutGoalMap(g:GoalGraph, now=Date.now()) {
   for(const head of heads){const latest=nodes.filter(n=>n.work===head.work).sort((a,b)=>b.order-a.order)[0]!;head.node=latest.id;head.x=latest.x;head.y=latest.y;}
 
   const textX=LEFT+Math.max(1,nextLane)*LANE;
-  return {nodes,edges,transitions,parentLinks,heads,gaps,compactions,mainGoals,lanes:Object.fromEntries([...lanes].map(([id,lane])=>[id,LEFT+lane*LANE])),laneWidth:LANE,left:LEFT,textX,width:Math.max(320,textX+640),height:Math.max(240,historyTop+ordered.length*ROW+LEFT),ignoredEvents:g.events.length-events.length};
+  return {nodes,edges,transitions,parentLinks,heads,gaps,compactions,mainGoals,lanes:Object.fromEntries([...lanes].map(([id,lane])=>[id,LEFT+lane*LANE])),laneWidth:LANE,left:LEFT,textX,width:Math.max(320,textX+640),height:Math.max(240,historyTop+ordered.length*ROW+LEFT),ignoredEvents:g.events.length-readable.length};
 }

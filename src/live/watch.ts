@@ -90,6 +90,8 @@ export interface WatchOptions {
   pollMs?: number;
   /** how long a lone Esc waits for the rest of a sequence before it counts as the Esc key */
   escapeMs?: number;
+  /** notes a use for the usage log (`watch_start`, `watch_open`); never content */
+  log?: (tool: string) => Promise<unknown> | void;
   setInterval?: (fn: () => void, ms: number) => unknown;
   clearInterval?: (handle: unknown) => void;
 }
@@ -126,7 +128,7 @@ export class MapWatch {
     this.#ledger = ledger;
     this.#term = terminal;
     this.#palette = palette;
-    this.#opts = { pollMs: opts.pollMs ?? 2_000, escapeMs: opts.escapeMs ?? 50, setInterval: opts.setInterval ?? ((fn, ms) => setInterval(fn, ms)), clearInterval: opts.clearInterval ?? ((h) => clearInterval(h as NodeJS.Timeout)) };
+    this.#opts = { pollMs: opts.pollMs ?? 2_000, escapeMs: opts.escapeMs ?? 50, log: opts.log ?? (() => undefined), setInterval: opts.setInterval ?? ((fn, ms) => setInterval(fn, ms)), clearInterval: opts.clearInterval ?? ((h) => clearInterval(h as NodeJS.Timeout)) };
   }
 
   /** Draw until the person quits (q or Ctrl-C) or a signal ends it. */
@@ -145,6 +147,7 @@ export class MapWatch {
         this.draw();
       });
       this.#term.start();
+      this.#note("watch_start");
       this.#term.write("\x1b[HReading the map…\x1b[J"); // the first read can take a moment
       timer = this.#opts.setInterval(() => void this.refresh(), this.#opts.pollMs);
       void this.refresh(); // not awaited: q works while the first read is still running
@@ -154,6 +157,13 @@ export class MapWatch {
       if (timer !== null) this.#opts.clearInterval(timer);
       this.#term.stop();
     }
+  }
+
+  /** a use noted for the usage log; a log that fails never stops the map */
+  #note(tool: string) {
+    void Promise.resolve()
+      .then(() => this.#opts.log(tool))
+      .catch(() => undefined);
   }
 
   #queue(keys: Key[]) {
@@ -359,6 +369,7 @@ export class MapWatch {
     void opening.then((lines) => {
       if (seq !== this.#seq || this.#stopped) return;
       this.#open = { ref, kind: row.node!.refKind, point, lane: row.node!.lane, lines, start: 0 };
+      this.#note("watch_open");
       this.#select(this.#selected); // the box takes rows: keep the selected row on the page
       this.draw();
     });

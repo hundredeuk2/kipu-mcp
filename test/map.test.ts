@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { Ledger } from "../src/core/ledger.ts";
+import { layoutGoalMap } from "../src/view/layout.ts";
+import { parseGraph } from "../src/view/model.ts";
 import { MapReader } from "../src/live/map.ts";
 import { makeWorld, PKG_DIR } from "./helpers.ts";
 
@@ -57,7 +59,9 @@ describe("map: one read for every host that shows the goal map beside the produc
     // no branch at all, still a line between every two records
     for (let k = 1; k < nodeRows.length; k++) expect(nodeRows[k]! - nodeRows[k - 1]!).toBe(2);
     const between = (label: string) => map.rows[map.rows.findIndex((r) => r.node?.label === label) + 1]!.cells[0]!.text;
-    expect(between("Top-level confirmation changed")).toBe("│"); // written with the work in one call: not "not yet recorded"
+    expect(between("Next action changed")).toBe("│"); // after the work was recorded: solid
+    // the top-level mark set in the creating call is part of the creation: no row of its own
+    expect(map.rows.some((r) => r.node?.label === "Top-level confirmation changed")).toBe(false);
     expect(between("Work created")).toBe("┆"); // before the work existed, from the ledger's start
   });
 
@@ -87,5 +91,28 @@ describe("map: one read for every host that shows the goal map beside the produc
     expect(JSON.parse((await run([], outside)).stdout)).toEqual({ status: "no_project" });
     await expect(run(["--format", "svg"], world.root)).rejects.toThrow();
     await expect(run(["--format", "html"], world.root)).rejects.toThrow(); // the map page is gone: panels draw rows
+  });
+
+  it("a goal link set when the work is created is part of the creation; one set later keeps its row", async () => {
+    const world = await makeWorld({ logs: false });
+    let t = Date.parse("2026-11-28T09:00:00.000Z");
+    const ledger = new Ledger(world.root, { logs: world.logs, now: () => new Date((t += 1000)) });
+    await ledger.setWorkContext({ work_id: "goal", purpose: "목표", top_level: true }, "cli");
+    await ledger.setWorkContext({ work_id: "child", purpose: "함께 만든 하위", parent: "goal" }, "cli");
+    await ledger.setWorkContext({ work_id: "late", purpose: "나중에 묶인 하위" }, "cli");
+    t += 3_600_000;
+    await ledger.setWorkContext({ work_id: "late", parent: "goal", reason: "목표 아래로" }, "cli");
+    // a separate call one second after the creation is still a later link, not part of the creation
+    await ledger.setWorkContext({ work_id: "soon", purpose: "곧바로 묶인 하위" }, "cli");
+    await ledger.setWorkContext({ work_id: "soon", parent: "goal", reason: "바로 이어서" }, "cli");
+    const map = await new MapReader(world.root, ledger).read({ format: "rows" });
+    if (map.status !== "ok") throw new Error("expected rows");
+    const links = map.rows.filter((r) => r.node?.label === "Parent link changed").map((r) => r.node!.work);
+    expect(links.sort()).toEqual(["late", "soon"]);
+    // its row keeps the recorded time, so the line is solid from then on (not an undated late link)
+    const soon = map.rows.find((r) => r.node?.work === "soon" && r.node.label === "Parent link changed")!;
+    expect(soon.node!.at).toBeTruthy();
+    // folded creation rows are not 'ignored' records: that count is for kinds or works the map cannot read
+    expect(layoutGoalMap(parseGraph(await ledger.goalGraph({ activity: false }))).ignoredEvents).toBe(0);
   });
 });

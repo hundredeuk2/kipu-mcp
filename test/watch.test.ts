@@ -375,4 +375,27 @@ describe("watch: bounds, keys and timing", () => {
     expect(frame.lines.some((l) => l.includes("› "))).toBe(true);
     expect(frame.lines.some((l) => l.includes("▸ "))).toBe(true);
   });
+
+  it("notes a start and each opened record for the usage log, and a failing log never stops the map", async () => {
+    const p = await project();
+    const notes: string[] = [];
+    const term = new FakeTerminal();
+    const watch = new MapWatch(new MapReader(p.world.root, p.ledger), p.ledger, term, new PlainPalette(), {
+      setInterval: () => 0,
+      clearInterval: () => {},
+      log: (tool) => {
+        notes.push(tool);
+        if (tool === "watch_open") throw new Error("disk full");
+      },
+    });
+    const running = watch.run();
+    await until(() => term.screen[0]?.includes("next actions") ?? false);
+    term.press("\r");
+    expect(await until(() => term.screen.join("\n").includes("x close"))).toBe(true);
+    term.press("\r"); // closing is not an open
+    await settle();
+    term.press("q");
+    await running;
+    expect(notes).toEqual(["watch_start", "watch_open"]);
+  });
 });

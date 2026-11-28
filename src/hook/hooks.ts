@@ -51,10 +51,12 @@ export class SessionStartHook extends AgentHook {
   protected async handle(input: HookInput): Promise<string> {
     let cwd = input.cwd;
     let session: string | null = null;
+    let compacted = false;
     try {
-      const payload = input.stdin.trim() ? (JSON.parse(input.stdin) as { cwd?: unknown; session_id?: unknown }) : {};
+      const payload = input.stdin.trim() ? (JSON.parse(input.stdin) as { cwd?: unknown; session_id?: unknown; source?: unknown }) : {};
       if (typeof payload.cwd === "string" && payload.cwd) cwd = payload.cwd;
       session = sessionId(payload.session_id);
+      compacted = payload.source === "compact";
     } catch {
       // not JSON: keep the process cwd
     }
@@ -65,7 +67,8 @@ export class SessionStartHook extends AgentHook {
     const ledger = new Ledger(root, input.logs ? { logs: input.logs } : {});
     if (!(await ledger.exists())) return "";
     const result = await ledger.resume({});
-    await ledger.logUsage("hook_session_start", "hook", result.found ? 1 : 0, true);
+    // after a compaction is counted apart: whether the summary comes back then is what the trial asks
+    await ledger.logUsage(compacted ? "hook_session_compact" : "hook_session_start", "hook", result.found ? 1 : 0, true);
     if (!result.found) return "";
     const text = renderResume(result, SessionStartHook.MAX_CHARS);
     if (input.format === "text") return text;

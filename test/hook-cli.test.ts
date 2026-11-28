@@ -88,11 +88,19 @@ describe("CLI", () => {
     const hook = await cli(world.base, env, ["hook", "session-start", "--format", "text"], JSON.stringify({ cwd: root }));
     expect(hook.stdout).toContain("Work pay (active)");
 
+    // after a compaction, counted apart; opening one record, counted apart from search
+    await cli(world.base, env, ["hook", "session-start", "--format", "text"], JSON.stringify({ cwd: root, source: "compact" }));
+    const id = (JSON.parse((await cli(root, env, ["search", "--path", "src/pay.ts", "--json"])).stdout).items[0] as { id: string }).id;
+    await cli(root, env, ["show", id]);
+
     const stats = await cli(root, env, ["stats", "--json"]);
     const s = JSON.parse(stats.stdout);
-    expect(s.records).toMatchObject({ work: 1, decisions: 2, decided_by_user: 2 });
+    expect(s.records).toMatchObject({ work: 1, decisions: 2, decided_by_user: 2, by_provenance: { "user·log": 1, "user·manual": 1 }, work_by_status: { active: 1 } });
     expect(s.usage.by_tool.record_decision).toMatchObject({ calls: 3, failed: 1 });
     expect(s.usage.by_tool.hook_session_start.calls).toBe(1);
+    expect(s.usage.by_tool.hook_session_compact.calls).toBe(1);
+    expect(s.usage.by_tool.show_record.calls).toBe(1);
+    expect((await cli(root, env, ["stats"])).stdout).toMatch(/decisions by provenance \{"user·log":1,"user·manual":1\}/);
 
     expect((await cli(world.base, env, ["search"])).code).toBe(2); // not a repository
     expect((await cli(root, env, ["frobnicate"])).code).toBe(2);
