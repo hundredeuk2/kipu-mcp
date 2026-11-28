@@ -65,6 +65,6 @@ describe("published build", () => {
     const manifest = await readFile(join(PKG_DIR, "package.json"), "utf8");
     expect(manifest).not.toMatch(/workspace:/);
     // the build clears dist/ first; the bins must come back executable (npm link and the pane run them directly)
-    for (const bin of ["dist/cli/main.js", "dist/mcp/main.js"]) expect((await stat(join(PKG_DIR, bin))).mode & 0o111, bin).not.toBe(0);
+    if (process.platform !== "win32") for (const bin of ["dist/cli/main.js", "dist/mcp/main.js"]) expect((await stat(join(PKG_DIR, bin))).mode & 0o111, bin).not.toBe(0);
   });
 });

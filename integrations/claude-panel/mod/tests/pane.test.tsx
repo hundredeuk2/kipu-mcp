@@ -97,4 +97,7 @@ test('folding next-action changes leaves no doubled straight connector rows', as
   const rows = [node('work_current'), line, node('next_changed'), line, node('work_created')]
   expect(visibleRows(rows, true).map(r => r.kind)).toEqual(['node', 'link', 'node'])
   expect(visibleRows(rows, false)).toHaveLength(5)
+  const turn = { kind: 'link' as const, cells: [{ text: '├', lane: 0 }, { text: '╮', lane: 1 }] }
+  // folding leaves a straight row right above a turn row: the turn row alone carries the lines
+  expect(visibleRows([node('work_current'), line, node('next_changed'), turn, node('work_created')], true).map(r => r.cells[0]!.text)).toEqual(['●', '├', '●'])
 })

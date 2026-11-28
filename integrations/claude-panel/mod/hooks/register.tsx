@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { MapCell, MapRow, MapView, MapWaiting } from '../types'
 
 // The goal map of the session's project, beside the chat. The map itself comes from the ledger's own
-// `kipu map` command (rows format): the same layout and labels the browser draws, as rows of cells. It is
+// `kipu map` command (rows format): the same layout and labels the map page draws, as rows of cells. It is
 // asked again every few seconds with the last version, so an unchanged ledger costs one directory walk.
 
 const PANE = 'ledger-map'
@@ -38,6 +38,7 @@ export function visibleRows(rows: MapRow[], isFolded: boolean): MapRow[] {
     if (isFolded && row.node?.kind === 'next_changed') continue
     const last = out[out.length - 1]
     if (isStraight(row) && last && isStraight(last)) continue
+    if (row.kind === 'link' && last && isStraight(last)) out.pop() // a turn row already carries the lines down
     out.push(row)
   }
   return out
