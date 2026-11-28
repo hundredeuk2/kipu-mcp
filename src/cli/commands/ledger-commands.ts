@@ -132,6 +132,7 @@ export class ShowCommand extends LedgerCommand {
       add("replaced by", r.replaced_by);
       add("since", `${r.created_at} · updated ${r.updated_at}`);
       for (const d of r.decisions) add("decision", `${d.id} [${d.provenance}] ${d.choice}`);
+      if (r.decisions_omitted) lines.push(`(${r.decisions_omitted} older decision(s) in force not shown)`);
       if (r.history_omitted) lines.push(`(${r.history_omitted} older change(s) not shown)`);
       for (const h of r.history) add(h.at.slice(5, 16).replace("T", " "), `${h.field}: ${h.from || "∅"} → ${h.to || "∅"}${h.reason ? ` — ${h.reason}` : ""}`);
     }

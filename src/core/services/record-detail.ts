@@ -12,8 +12,9 @@ import type { ProvenanceJudge } from "../provenance.ts";
 import type { SnapshotReader } from "../store/record-store.ts";
 import { safeQuote } from "../text.ts";
 
-/** How many history entries of a work are shown, newest kept. */
+/** How many history entries and decisions in force of a work are shown, newest kept. */
 const HISTORY_SHOWN = 20;
+const DECISIONS_SHOWN = 20;
 
 export interface ChainLink {
   id: string;
@@ -57,8 +58,9 @@ export interface WorkDetail {
   /** the newest changes, oldest first, with why */
   history: Array<{ at: string; field: string; from: string; to: string; reason: string }>;
   history_omitted: number;
-  /** its decisions in force */
+  /** its decisions in force, newest first */
   decisions: Array<{ id: string; choice: string; provenance: Provenance }>;
+  decisions_omitted: number;
 }
 
 export type RecordDetailResult = DecisionDetail | WorkDetail;
@@ -106,18 +108,16 @@ export class RecordDetail {
         status: isCurrent(d) ? "current" : "superseded",
         created_at: localIso(d.created_at),
         client: d.client,
-        evidence: d.evidence.map((e) => ({ client: e.client, session: e.session || null, message: e.message || null, quote: safeQuote(e.quote) })),
+        evidence: d.evidence.slice(0, 5).map((e) => ({ client: e.client, session: e.session || null, message: e.message || null, quote: safeQuote(e.quote) })),
         chain,
       };
     }
     const w = snap.work.get(id);
     if (!w) return null;
     const history = w.history.slice(-HISTORY_SHOWN).map((h) => ({ at: localIso(h.at), field: h.field, from: Briefs.clip(h.from, WRITE_LIMITS.item), to: Briefs.clip(h.to, WRITE_LIMITS.item), reason: Briefs.clip(h.reason, WRITE_LIMITS.status_reason) }));
-    const decisions: WorkDetail["decisions"] = [];
-    for (const x of snap.decisions.values()) {
-      if (x.work !== w.id || snap.successor.has(x.id) || x.status === "superseded") continue;
-      decisions.push({ id: x.id, choice: Briefs.clip(x.choice, WRITE_LIMITS.choice), provenance: await reading.of(x) });
-    }
+    // the newest in force, and provenance (which may read session logs) worked out only for those shown
+    const inForce = [...snap.decisions.values()].filter((x) => x.work === w.id && !snap.successor.has(x.id) && x.status !== "superseded").sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const decisions: WorkDetail["decisions"] = await Promise.all(inForce.slice(0, DECISIONS_SHOWN).map(async (x) => ({ id: x.id, choice: Briefs.clip(x.choice, WRITE_LIMITS.choice), provenance: await reading.of(x) })));
     return {
       kind: "work",
       id: w.id,
@@ -132,6 +132,7 @@ export class RecordDetail {
       history,
       history_omitted: Math.max(0, w.history.length - HISTORY_SHOWN),
       decisions,
+      decisions_omitted: Math.max(0, inForce.length - DECISIONS_SHOWN),
     };
   }
 }

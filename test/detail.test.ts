@@ -55,6 +55,19 @@ describe("one record in full", () => {
     expect(r.history.at(-1)).toMatchObject({ field: "next_action", to: "단계 21", reason: "진행 21" });
   });
 
+  it("a work with many decisions in force shows the newest 20 and says how many more", async () => {
+    const world = await makeWorld({ logs: false });
+    let t = Date.parse("2026-11-20T09:00:00.000Z");
+    const ledger = new Ledger(world.root, { logs: world.logs, now: () => new Date((t += 1000)) });
+    await ledger.setWorkContext({ work_id: "many", purpose: "많은 결정", top_level: true }, "cli");
+    for (let i = 0; i < 23; i++) await ledger.recordDecision({ work_id: "many", choice: `결정 ${i}`, reason: "r", decided_by: "agent" }, "cli");
+    const r = await ledger.show("many");
+    if (r?.kind !== "work") throw new Error("expected a work");
+    expect(r.decisions).toHaveLength(20);
+    expect(r.decisions_omitted).toBe(3);
+    expect(r.decisions[0]!.choice).toBe("결정 22"); // newest first
+  });
+
   it("nothing for an unknown id; a malformed id is refused", async () => {
     const { ledger } = await pay();
     expect(await ledger.show("nope")).toBeNull();
@@ -74,5 +87,7 @@ describe("one record in full", () => {
     const found = await call(client, "search_records", { id: ids[2] });
     expect(found.body).toMatchObject({ found: true, record: { kind: "decision", choice: "KakaoPay", status: "current" } });
     expect((await call(client, "search_records", { id: "nope" })).body).toMatchObject({ found: false });
+    // id opens one record: search fields with it are refused rather than silently ignored
+    expect(await call(client, "search_records", { id: ids[2], query: "Toss" })).toMatchObject({ isError: true, body: { error: "invalid_input" } });
   });
 });

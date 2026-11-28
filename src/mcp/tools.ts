@@ -1,7 +1,7 @@
 // The ledger's MCP tools. A new tool is a new LedgerTool subclass added to ledgerTools(); the server needs no change.
 
 import { z } from "zod";
-import { LOG_CLIENTS, WORK_STATUSES, type Ledger } from "../core/index.ts";
+import { LedgerError, LOG_CLIENTS, WORK_STATUSES, type Ledger } from "../core/index.ts";
 import { LedgerTool, type AnyLedgerTool, type ToolOutcome } from "./tool.ts";
 
 const evidenceSchema = z
@@ -79,7 +79,7 @@ export class SupersedeDecisionTool extends LedgerTool<typeof supersedeShape> {
 }
 
 const searchShape = {
-  id: z.string().max(64).optional(),
+  id: z.string().max(64).optional().describe("open one decision or work in full by its id; not combined with the search fields"),
   query: z.string().max(200).optional(),
   path: z.string().max(300).optional(),
   work_id: z.string().max(64).optional(),
@@ -96,6 +96,8 @@ export class SearchRecordsTool extends LedgerTool<typeof searchShape> {
 
   async run(ledger: Ledger, args: z.infer<z.ZodObject<typeof searchShape>>): Promise<ToolOutcome> {
     if (args.id !== undefined) {
+      const mixed = (["query", "path", "work_id", "include_history", "limit"] as const).filter((k) => args[k] !== undefined);
+      if (mixed.length) LedgerError.invalid(`id opens one record; leave out ${mixed.join(", ")} (or search without id)`);
       const record = await ledger.show(args.id);
       return { data: record ? { found: true, record } : { found: false, message: `no decision or work ${args.id}` }, count: record ? 1 : 0 };
     }

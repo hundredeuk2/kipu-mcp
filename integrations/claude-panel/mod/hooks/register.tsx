@@ -92,17 +92,25 @@ async function mapCommand($: EngineInterface, cwd: string): Promise<string[] | n
 }
 let lastCwd = ''
 
-/** Open one record above the map: what `kipu show <ref>` prints, or why it could not be read. */
+let detailSeq = 0
+
+function closeDetail($: EngineInterface) {
+  detailSeq++ // a show still running for the old record does not reopen it
+  return update($, detail, () => ({ status: 'closed' }))
+}
+
+/** Open one record above the map: what `kipu show <ref>` prints, or why it could not be read. The last row opened wins. */
 async function openDetail($: EngineInterface, ref: string) {
+  const seq = ++detailSeq
   try {
     const cwd = await $.session.cwd()
     const command = await mapCommand($, cwd)
     if (!command) return
     const ran = await $.process.run([...command, 'show', ref], { cwd, timeoutMs: 20_000 })
     const out = ran.exitCode === 0 ? ran.stdout : ran.stderr || `exit ${ran.exitCode}`
-    await update($, detail, () => ({ status: 'open', ref, lines: out.trimEnd().split('\n') }))
+    if (seq === detailSeq) await update($, detail, () => ({ status: 'open', ref, lines: out.trimEnd().split('\n') }))
   } catch (error) {
-    await update($, detail, () => ({ status: 'open', ref, lines: [`Could not open ${ref}: ${String(error).slice(0, 200)}`] }))
+    if (seq === detailSeq) await update($, detail, () => ({ status: 'open', ref, lines: [`Could not open ${ref}: ${String(error).slice(0, 200)}`] }))
   }
 }
 
@@ -121,6 +129,8 @@ async function readMap($: EngineInterface, force: boolean) {
   try {
     const cwd = await $.session.cwd()
     if (cwd !== lastCwd || force) version = ''
+    // another project's record does not stay open over this one's map
+    if (cwd !== lastCwd) await closeDetail($)
     lastCwd = cwd
     const command = await mapCommand($, cwd)
     if (!command) {
@@ -133,6 +143,7 @@ async function readMap($: EngineInterface, force: boolean) {
     if (answer.status === 'unchanged') return
     if (answer.status === 'no_project') {
       version = ''
+      await closeDetail($)
       await show($, { status: 'none', reason: 'This folder is not a git repository.' })
       return
     }
@@ -169,7 +180,9 @@ export const register: Register = on => {
 
     const isFolded = await read($, folded)
     const opened = await read($, detail)
-    const lines = opened.status === 'open' ? opened.lines.slice(0, DETAIL_LINES) : []
+    // a long record keeps its first lines and says how many more there are
+    const all = opened.status === 'open' ? opened.lines : []
+    const lines = all.length > DETAIL_LINES ? [...all.slice(0, DETAIL_LINES - 1), `… ${all.length - DETAIL_LINES + 1} more line(s): kipu show ${opened.status === 'open' ? opened.ref : ''}`] : all
     // Folded: next-action changes stay in the work's own line; the map keeps creation, decisions, state and links.
     const rows = visibleRows(map.rows, isFolded)
     // what the person has to answer stays on top, whatever page of the map is shown
@@ -191,7 +204,7 @@ export const register: Register = on => {
           <Box flexDirection="column">
             <Box>
               <Text weight="bold">{opened.ref} </Text>
-              <Button key="close" hotkey="x" label="close" onPress={() => update($, detail, () => ({ status: 'closed' }))} />
+              <Button key="close" hotkey="x" label="close" onPress={() => closeDetail($)} />
             </Box>
             {lines.map((line, i) => (
               <Text key={`d${i}`} wrap="truncate-end">

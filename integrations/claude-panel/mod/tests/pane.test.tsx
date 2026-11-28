@@ -115,7 +115,7 @@ test('Enter on a row opens that record above the map, as `kipu show` prints it, 
     runs.push([...e.argv])
     const ok = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
     if (e.argv[1] === '--help') return ok('kipu')
-    if (e.argv[1] === 'show') return ok('cart · work active\npurpose      장바구니\nnext         결제 연동\n')
+    if (e.argv[1] === 'show') return ok(e.argv[2] === 'long' ? Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n') : 'cart · work active\npurpose      장바구니\nnext         결제 연동\n')
     return ok(JSON.stringify(map))
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -128,5 +128,12 @@ test('Enter on a row opens that record above the map, as `kipu show` prints it, 
   expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeTruthy()
   await ui.press({ key: 'close' })
   expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeFalsy()
+  // a long record keeps its first lines and says how many more there are
+  map.rows[1]!.node!.ref = 'long'
+  await $.command.run({ command: 'goal-map' })
+  await ui.press({ key: 'row:1' })
+  expect(await ui.find({ type: 'Text', text: /^line 12$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^line 13$/ })).toBeFalsy()
+  expect(await ui.find({ type: 'Text', text: /7 more line\(s\): kipu show long/ })).toBeTruthy()
   await ui.unmount()
 })
