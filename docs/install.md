@@ -70,6 +70,12 @@ If the server is already registered with `claude mcp add`, remove that registrat
 
 Worktrees of a repository share the main checkout's `.kipu/` (worktrees of a bare repository keep separate records). `KIPU_ROOT` overrides where the record is. Outside a repository the tools answer `no_repo` and write nothing. Copies of these configs are in `examples/`.
 
-## Then tell your agent
+## Set the repository up: `kipu init`
 
-Installing the server does not make an agent use it. Add the instructions block from the [README](../README.md#tell-your-agent) (also `examples/AGENTS-snippet.md`) to your project's `CLAUDE.md` or `AGENTS.md`.
+Installing the server does not make an agent use it. In your project, `kipu init` (or `npx -y --package @hundredeuk2/kipu-mcp kipu init`) writes what is missing and leaves the rest as it is:
+
+- the instructions block (the README's [Tell your agent](../README.md#tell-your-agent), also `examples/AGENTS-snippet.md`) in `CLAUDE.md`, and with `--client codex` or `all` in `AGENTS.md`;
+- Claude Code's session-start hook (it runs at startup and again after a compaction) and Stop hook in `.claude/settings.local.json` (yours only), or with `--shared` in `.claude/settings.json` (committed with the repository); other settings and hooks in the file stay;
+- with `--client codex` or `all`, both hooks in `.codex/hooks.json` — trust them in `/hooks`.
+
+The hooks run `kipu` when it is on your PATH, else `npx -y --package @hundredeuk2/kipu-mcp kipu` (slower at every session start; `npm install -g @hundredeuk2/kipu-mcp` and run init again). When the plugin is enabled for the project or for you, the Claude Code hooks are left to it. A settings file that is not valid JSON is reported and nothing is written. `--dry-run` shows the changes without making them; running init again changes nothing.

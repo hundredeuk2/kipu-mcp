@@ -20,13 +20,16 @@ Node 20 이상. 프로젝트 폴더에서:
 
 ```sh
 claude mcp add --transport stdio --scope local kipu -- npx -y @hundredeuk2/kipu-mcp
+npx -y --package @hundredeuk2/kipu-mcp kipu init
 ```
+
+`kipu init`은 에이전트가 kipu를 쓰도록 알려 주고 계속 떠올리게 합니다. `CLAUDE.md`에 아래 안내를 넣고, 세션을 시작할 때와 compact 직후에 요약을 넣어 주는 훅, 에이전트가 응답을 마치기 전에 이 세션의 커밋이 기록됐는지 점검하는 훅을 설치합니다. 빠진 것만 바꾸고, `--dry-run`이면 바꿀 내용만 보여 주며, `--client codex`나 `all`이면 Codex도 함께 설정합니다.
 
 Codex, Claude Desktop, 팀과 함께 쓰기, Claude Code 플러그인(세션 시작 요약과 응답을 마치기 전 점검이 함께 설치됨): [docs/install.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md) (영어).
 
 ## 에이전트에게 알려 주기
 
-처음 한 번 이렇게 말하면 됩니다. *"kipu로 지금 하는 일과 다음 할 일을 기록하고, 결정은 그때그때 남기고, 다음 세션에서는 그 기록부터 이어서 해 줘."* 매번 말하지 않으려면 프로젝트의 `CLAUDE.md`나 `AGENTS.md`에 아래를 넣으세요(`examples/AGENTS-snippet.md`에도 있습니다).
+`kipu init`이 프로젝트의 `CLAUDE.md`(Codex는 `AGENTS.md`)에 아래 안내를 넣어 줍니다(`examples/AGENTS-snippet.md`에도 있습니다). init을 쓰지 않으면 처음 한 번 이렇게 말하면 됩니다. *"kipu로 지금 하는 일과 다음 할 일을 기록하고, 결정은 그때그때 남기고, 다음 세션에서는 그 기록부터 이어서 해 줘."*
 
 ```markdown
 ## Work-context ledger (kipu)

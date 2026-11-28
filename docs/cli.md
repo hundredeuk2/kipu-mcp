@@ -43,6 +43,7 @@ An agent does the same through MCP:
 | — | `evidence check` | look one message up by session and message id |
 | — | `graph [--json]` | the goal map as a tree, or as the graph model |
 | — | `map` | the map for a panel beside your agent, as one JSON line |
+| — | `init [--client claude\|codex\|all] [--shared] [--dry-run]` | set the repository up: the agent instructions and the session-start and Stop hooks ([install.md](install.md#set-the-repository-up-kipu-init)) |
 | — | `doctor [--fix]` | malformed files, half-finished supersedes, broken seals, stale locks, unusable settings |
 | — | `stats` | how often each tool and hook ran (`.kipu/usage.jsonl`, no content) |
 | — | `hook session-start`, `hook stop` | the [hooks](hooks.md) |
