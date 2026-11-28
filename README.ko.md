@@ -16,13 +16,10 @@ AI를 다루다 보면 추천과 결과를 빨리빨리 받아들이느라, 내�
 
 ## Claude Code에서 써 보기
 
-Node 20 이상. npm 배포 전까지는 소스에서 한 번 빌드합니다.
+Node 20 이상. 프로젝트 폴더에서:
 
 ```sh
-git clone https://github.com/hundredeuk2/kipu-mcp && cd kipu-mcp
-npm install && npm run build && export KIPU="$PWD"
-cd /path/to/your/project
-claude mcp add --transport stdio --scope local kipu -- node "$KIPU/dist/mcp/main.js"
+claude mcp add --transport stdio --scope local kipu -- npx -y @hundredeuk2/kipu-mcp
 ```
 
 Codex, Claude Desktop, 팀과 함께 쓰기, Claude Code 플러그인(세션 시작 요약과 응답을 마치기 전 점검이 함께 설치됨): [docs/install.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md) (영어).
