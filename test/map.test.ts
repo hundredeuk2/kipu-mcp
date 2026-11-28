@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { Ledger } from "../src/core/ledger.ts";
+import { layoutGoalMap } from "../src/view/layout.ts";
+import { parseGraph } from "../src/view/model.ts";
 import { MapReader } from "../src/live/map.ts";
 import { makeWorld, PKG_DIR } from "./helpers.ts";
 
@@ -110,5 +112,7 @@ describe("map: one read for every host that shows the goal map beside the produc
     // its row keeps the recorded time, so the line is solid from then on (not an undated late link)
     const soon = map.rows.find((r) => r.node?.work === "soon" && r.node.label === "Parent link changed")!;
     expect(soon.node!.at).toBeTruthy();
+    // folded creation rows are not 'ignored' records: that count is for kinds or works the map cannot read
+    expect(layoutGoalMap(parseGraph(await ledger.goalGraph({ activity: false }))).ignoredEvents).toBe(0);
   });
 });
