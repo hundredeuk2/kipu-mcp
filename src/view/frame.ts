@@ -1,7 +1,8 @@
 // The goal map as one terminal screen: the same rows the Claude Code pane draws (lanes, time, the work's name, the
 // waiting mark, the label), with what waits for the person on top and an opened record in a framed box. Pure: the
 // map and what the person did (folded, page, selected row, opened record) in, lines out — each at most
-// `columns - 1` cells, so nothing wraps. How colour is written is a Palette.
+// `columns - 1` cells, so nothing wraps, and never more lines than the screen has rows. How colour is written is a
+// Palette.
 
 import { cellsOf, fitCells, padCells, wrapRows } from "./cells.ts";
 import type { MapCell, MapRow, MapWaiting } from "./text.ts";
@@ -100,6 +101,9 @@ export interface Frame {
   offset: number;
   /** screen rows of the opened record one page shows */
   window: number;
+  /** the first screen row of the record actually shown (kept within it), and how many it has */
+  from: number;
+  total: number;
 }
 
 /** A connector row that only carries straight lines down: it adds nothing next to another one. */
@@ -157,32 +161,40 @@ function runs(cells: MapCell[]) {
 const KEYS = "↑↓ move · Enter open · f fold · PgUp/PgDn page · q quit";
 
 export function renderFrame(map: MapScreen, state: FrameState, palette: Palette): Frame {
-  const width = Math.max(20, state.columns) - 1; // the last column stays empty: no terminal wraps the line
+  const width = Math.max(1, state.columns - 1); // the last column stays empty: no terminal wraps the line
+  const finite = Number.isFinite(state.rows);
   const rows = visibleRows(map.rows, state.folded);
   const hidden = state.folded ? map.rows.filter((r) => r.node?.kind === "next_changed").length : 0;
   const out: string[] = [];
 
   // the opened record: up to half the screen, in screen rows of the box's inner width
-  const inner = width - 4;
+  // a frame needs eight columns; narrower, the record's lines go without it
+  const framed = width >= 8;
+  const inner = framed ? width - 4 : width;
   const all = state.open ? wrapRows(state.open.lines, inner) : [];
-  const window = Number.isFinite(state.rows) ? Math.max(4, Math.floor((state.rows - 6) / 2) - 3) : all.length;
+  const window = finite ? Math.max(1, Math.floor((state.rows - 6) / 2) - 3) : all.length;
   const from = state.open ? Math.min(state.open.start, Math.max(0, all.length - window)) : 0;
   const shownLines = all.slice(from, from + window);
-  const boxRows = state.open ? shownLines.length + 2 : 0;
-  const waitingRows = map.waiting.length ? map.waiting.length + 1 : 0;
+  const boxRows = state.open ? shownLines.length + (framed ? 2 : 0) : 0;
+  // what waits for the person takes at most a quarter of the screen; the rest is counted on one line
+  const waitingCap = finite ? Math.max(1, Math.floor(state.rows / 4)) : map.waiting.length;
+  const waitingShown = map.waiting.length > waitingCap ? map.waiting.slice(0, Math.max(0, waitingCap - 1)) : map.waiting;
+  const waitingMore = map.waiting.length - waitingShown.length;
+  const waitingRows = map.waiting.length ? 1 + waitingShown.length + (waitingMore ? 1 : 0) : 0;
   const fixed = 1 + (state.notice ? 1 : 0) + boxRows + waitingRows + (rows.length === 0 ? 1 : 0);
-  const room = Number.isFinite(state.rows) ? Math.max(3, state.rows - fixed) : rows.length;
+  const room = finite ? Math.max(1, state.rows - fixed) : rows.length;
   const offset = Math.min(Math.max(0, state.offset), Math.max(0, rows.length - room));
   const page = rows.slice(offset, offset + room);
 
   const fold = state.folded ? `next actions folded (${hidden})` : "next actions shown";
   const where = rows.length > room ? `rows ${offset + 1}–${offset + page.length} of ${rows.length}` : "";
   const head = [map.root, fold, where].filter(Boolean).join("  ");
-  const keys = Number.isFinite(state.rows) && cellsOf(head) + 4 + cellsOf(KEYS) <= width ? `    ${KEYS}` : "";
+  const keys = finite && cellsOf(head) + 4 + cellsOf(KEYS) <= width ? `    ${KEYS}` : "";
   out.push(palette.bold(fitCells(head, width)) + palette.dim(keys));
   if (state.notice) out.push(palette.dim(fitCells(state.notice, width)));
 
-  if (state.open) {
+  if (state.open && !framed) for (const line of shownLines) out.push(fitCells(line, width));
+  else if (state.open) {
     const o = state.open;
     const controls = [" x close", from > 0 ? "p prev" : "", from + window < all.length ? "n next" : "", all.length > window ? `lines ${from + 1}–${from + shownLines.length} of ${all.length}` : ""].filter(Boolean).join(" · ");
     const label = fitCells(`${controls} `, width - 3);
@@ -195,11 +207,12 @@ export function renderFrame(map: MapScreen, state: FrameState, palette: Palette)
   }
 
   if (map.waiting.length) {
-    out.push(palette.bold("Waiting on you"));
-    for (const w of map.waiting) {
+    out.push(palette.bold(fitCells("Waiting on you", width)));
+    for (const w of waitingShown) {
       const chip = fitCells(` ${w.work} `, Math.max(0, width - 2));
       out.push(`${palette.chip(w.lane, chip)}${fitCells(` ${w.ask}`, width - cellsOf(chip))}`);
     }
+    if (waitingMore) out.push(palette.dim(fitCells(`(+${waitingMore} more waiting)`, width)));
   }
 
   if (rows.length === 0) out.push(palette.dim(fitCells("No records in this project yet. They appear here once an agent calls set_work_context.", width)));
@@ -221,8 +234,10 @@ export function renderFrame(map: MapScreen, state: FrameState, palette: Palette)
     }
     const isOpen = !!(state.open && node?.ref === state.open.ref && node.refKind === state.open.kind && pointOf(row) === state.open.point);
     const selected = index === state.selected;
-    const parts = fitRow(row, width + 1, isOpen ? "▸" : selected ? "›" : "", name);
-    let line = runs(row.cells)
+    // more lanes than columns: the graph is cut at the screen's edge and nothing follows it
+    const cells = row.cells.slice(0, width);
+    const parts = fitRow({ ...row, cells }, width + 1, isOpen ? "▸" : selected ? "›" : "", name);
+    let line = runs(cells)
       .map((r) => palette.lane(r.lane, r.text))
       .join("");
     line += palette.bold(parts.mark) + palette.dim(parts.time);
@@ -232,5 +247,5 @@ export function renderFrame(map: MapScreen, state: FrameState, palette: Palette)
     out.push(line);
   });
 
-  return { lines: out, room, offset, window };
+  return { lines: finite ? out.slice(0, Math.max(1, state.rows)) : out, room, offset, window, from, total: all.length };
 }

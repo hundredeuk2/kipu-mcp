@@ -1,0 +1,66 @@
+// Keys from a terminal's input stream. One read can hold several keys ("jq"), and an escape sequence can arrive cut
+// in two; the decoder keeps what is incomplete and hands out whole keys, by name for the ones that are sequences.
+
+export type Key = "up" | "down" | "pageup" | "pagedown" | "home" | "end" | "enter" | "escape" | "interrupt" | (string & {});
+
+const SEQUENCES: Record<string, Key> = {
+  "[A": "up",
+  OA: "up",
+  "[B": "down",
+  OB: "down",
+  "[5~": "pageup",
+  "[6~": "pagedown",
+  "[H": "home",
+  OH: "home",
+  "[1~": "home",
+  "[7~": "home",
+  "[F": "end",
+  OF: "end",
+  "[4~": "end",
+  "[8~": "end",
+};
+
+export class KeyDecoder {
+  #pending = "";
+
+  /** The whole keys in this chunk (with what was left over from the last); an incomplete sequence waits. */
+  feed(chunk: string): Key[] {
+    const text = this.#pending + chunk;
+    this.#pending = "";
+    const keys: Key[] = [];
+    let i = 0;
+    while (i < text.length) {
+      const ch = text[i]!;
+      if (ch !== "\x1b") {
+        if (ch === "\r" || ch === "\n") keys.push("enter");
+        else if (ch === "\x03") keys.push("interrupt");
+        else keys.push(String.fromCodePoint(text.codePointAt(i)!));
+        i += ch.length === 1 && text.codePointAt(i)! > 0xffff ? 2 : 1;
+        continue;
+      }
+      const intro = text[i + 1];
+      if (intro === undefined) {
+        // Esc pressed on its own arrives alone; at the end of a longer read it may be a sequence cut in two
+        if (text === "\x1b") keys.push("escape");
+        else this.#pending = "\x1b";
+        break;
+      }
+      if (intro !== "[" && intro !== "O") {
+        keys.push("escape"); // Esc, then an ordinary key
+        i += 1;
+        continue;
+      }
+      // CSI: parameters then one final byte (@ to ~); SS3: one byte
+      let end = i + 2;
+      if (intro === "[") while (end < text.length && !/[@-~]/.test(text[end]!)) end++;
+      if (end >= text.length) {
+        this.#pending = text.slice(i);
+        break;
+      }
+      const name = SEQUENCES[text.slice(i + 1, end + 1)];
+      if (name) keys.push(name);
+      i = end + 1;
+    }
+    return keys;
+  }
+}

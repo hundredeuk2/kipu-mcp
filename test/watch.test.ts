@@ -6,9 +6,11 @@ import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { Ledger } from "../src/core/index.ts";
 import { MapReader } from "../src/live/map.ts";
+import { KeyDecoder } from "../src/live/keys.ts";
 import { MapWatch, type Terminal } from "../src/live/watch.ts";
 import { cellsOf } from "../src/view/cells.ts";
 import { AnsiPalette, PlainPalette, renderFrame } from "../src/view/frame.ts";
+import type { MapRow } from "../src/view/text.ts";
 import { makeWorld, PKG_DIR } from "./helpers.ts";
 
 const exec = promisify(execFile);
@@ -50,6 +52,7 @@ class FakeTerminal implements Terminal {
   onResize(h: () => void) {
     this.#resize = h;
   }
+  onEnd(_h: () => void) {}
   start() {}
   stop() {
     this.stopped = true;
@@ -88,7 +91,7 @@ describe("watch: the frame", () => {
     for (const columns of [20, 30, 45, 60, 80, 120]) {
       for (const palette of [new PlainPalette(), new AnsiPalette(true), new AnsiPalette(false)]) {
         const frame = renderFrame(answer, { columns, rows: 24, folded: false, offset: 0, selected: 1, open: { ref: decision, kind: "decision", point: "x", lane: 1, lines, start: 0 } }, palette);
-        for (const line of frame.lines) expect(cellsOf(strip(line)), `${columns}: ${strip(line)}`).toBeLessThanOrEqual(Math.max(20, columns) - 1);
+        for (const line of frame.lines) expect(cellsOf(strip(line)), `${columns}: ${strip(line)}`).toBeLessThanOrEqual(columns - 1);
         expect(frame.lines.length).toBeLessThanOrEqual(24);
       }
     }
@@ -197,5 +200,145 @@ describe("watch: the command", () => {
     expect(stdout).not.toContain("\x1b");
     for (const line of stdout.trimEnd().split("\n")) expect(cellsOf(line)).toBeLessThanOrEqual(69);
     await expect(exec(process.execPath, [CLI, "watch", "--once"], { cwd: world.base, env: world.env })).rejects.toMatchObject({ code: 2 });
+  });
+});
+
+describe("watch: bounds, keys and timing", () => {
+  it("the frame fits any screen: more lanes than columns, under 20 columns, more waiting works than rows", () => {
+    const wide: MapRow = { kind: "node", cells: Array.from({ length: 24 }, (_, i) => ({ text: "│", lane: i })), node: { work: "w", kind: "work_current", label: "Recorded as active", title: "t", at: "2026-11-28T10:00:00.000Z", lane: 0, glyph: "◉", head: true, ref: "w", refKind: "work" } };
+    const waiting = Array.from({ length: 30 }, (_, i) => ({ work: `w${i}`, ask: "확인해 주세요", lane: i }));
+    const open = { ref: "w", kind: "work" as const, point: "x", lane: 0, lines: Array.from({ length: 40 }, (_, i) => `line ${i} 한글 내용`), start: 0 };
+    for (const columns of [5, 10, 19, 20, 40]) {
+      for (const rows of [4, 10, 24]) {
+        const frame = renderFrame({ root: "repo", rows: [wide, wide, wide], waiting }, { columns, rows, folded: true, offset: 0, selected: 0, open }, new AnsiPalette(true));
+        expect(frame.lines.length, `${columns}x${rows}`).toBeLessThanOrEqual(rows);
+        for (const line of frame.lines) expect(cellsOf(strip(line)), `${columns}x${rows}: ${strip(line)}`).toBeLessThanOrEqual(Math.max(1, columns - 1));
+      }
+    }
+    const tall = renderFrame({ root: "repo", rows: [wide], waiting }, { columns: 80, rows: 24, folded: true, offset: 0, selected: 0, open: null }, new PlainPalette());
+    expect(tall.lines.join("\n")).toMatch(/\(\+25 more waiting\)/);
+  });
+
+  it("decodes several keys in one read, sequences cut in two, application-mode arrows, Home/End variants and Esc", () => {
+    const d = new KeyDecoder();
+    expect(d.feed("jq")).toEqual(["j", "q"]);
+    expect(d.feed("\x1b[B\x1b[B")).toEqual(["down", "down"]);
+    expect(d.feed("\x1b[")).toEqual([]);
+    expect(d.feed("A")).toEqual(["up"]);
+    expect(d.feed("\x1bOB\x1bOA")).toEqual(["down", "up"]);
+    expect(d.feed("\x1b[1~\x1b[4~\x1bOH\x1b[F\x1b[5~\x1b[6~")).toEqual(["home", "end", "home", "end", "pageup", "pagedown"]);
+    expect(d.feed("j\x03")).toEqual(["j", "interrupt"]);
+    expect(d.feed("\r")).toEqual(["enter"]);
+    expect(d.feed("\x1b")).toEqual(["escape"]);
+    expect(d.feed("\x1bx")).toEqual(["escape", "x"]);
+    expect(d.feed("\x1b[99Z")).toEqual([]); // unknown sequences are dropped whole
+  });
+
+  it("keys typed together are all handled: j then q in one read quits", async () => {
+    const { term, running } = await watching();
+    term.press("jq");
+    await running;
+    expect(term.stopped).toBe(true);
+  });
+
+  it("one read at a time, a newer answer is never replaced by an older one, and nothing is drawn after quitting", async () => {
+    const p = await project();
+    const real = new MapReader(p.world.root, p.ledger);
+    const pending: Array<() => void> = [];
+    let reads = 0;
+    const reader = { read: async (o: Parameters<MapReader["read"]>[0]) => { reads++; await new Promise<void>((r) => pending.push(r)); return real.read(o); } } as unknown as MapReader;
+    const term = new FakeTerminal();
+    const watch = new MapWatch(reader, p.ledger, term, new PlainPalette(), { setInterval: () => 0, clearInterval: () => {} });
+    const running = watch.run();
+    await settle();
+    void watch.refresh();
+    void watch.refresh(); // both during the first read: one more read after it, not two in parallel
+    expect(reads).toBe(1);
+    pending.shift()!();
+    await settle();
+    expect(reads).toBe(2);
+    pending.shift()!();
+    await settle();
+    expect(reads).toBe(2);
+    expect(term.screen.join("\n")).toContain("launch");
+    // quit while a read is running: its answer draws nothing
+    void watch.refresh();
+    await settle();
+    term.press("q");
+    await running;
+    const frames = term.out.length;
+    pending.shift()!();
+    await settle();
+    expect(term.out.length).toBe(frames);
+  });
+
+  it("Esc closes; n stops at the last page so p works at once; another row of the open work only moves the mark; PgDn moves one page", async () => {
+    const p = await project();
+    for (let i = 0; i < 30; i++) await p.ledger.setWorkContext({ work_id: "launch", next_action: `단계 ${i}`, reason: `이유 ${i}` }, "cli");
+    let shows = 0;
+    const counting = Object.create(p.ledger) as Ledger;
+    counting.show = async (id, kind) => {
+      shows++;
+      return p.ledger.show(id, kind);
+    };
+    const term = new FakeTerminal(80, 20);
+    const watch = new MapWatch(new MapReader(p.world.root, p.ledger), counting, term, new PlainPalette(), { setInterval: () => 0, clearInterval: () => {} });
+    const running = watch.run();
+    await settle();
+    term.press("f"); // show next-action changes: many rows of launch
+    await settle();
+    for (let i = 0; i < 20 && !term.screen.some((l) => l.includes("› ") && l.includes(" launch ")); i++) {
+      term.press("j");
+      await settle();
+    }
+    term.press("\r");
+    await settle();
+    expect(shows).toBe(1);
+    expect(term.screen.join("\n")).toContain("x close");
+    for (let i = 0; i < 10; i++) term.press("n");
+    await settle();
+    const last = term.screen.find((l) => l.includes("lines "))!;
+    term.press("p");
+    await settle();
+    expect(term.screen.find((l) => l.includes("lines "))).not.toBe(last);
+    // another row of launch: the mark moves, the record is not read again
+    term.press("j");
+    await settle();
+    term.press("\r");
+    await settle();
+    expect(shows).toBe(1);
+    expect(term.screen.join("\n")).toContain("x close");
+    term.press("\x1b");
+    await settle();
+    expect(term.screen.join("\n")).not.toContain("x close");
+    const before = term.screen[0];
+    term.press("\x1b[6~");
+    await settle();
+    expect(term.screen[0]).not.toBe(before); // the header says which rows
+    expect(term.screen[0]).toMatch(/rows \d+–\d+ of \d+/);
+    term.press("q");
+    await running;
+  });
+
+  it("a record still opening when the person quits draws nothing afterwards", async () => {
+    const p = await project();
+    let release: () => void = () => {};
+    const slow = Object.create(p.ledger) as Ledger;
+    slow.show = async (id, kind) => {
+      await new Promise<void>((r) => (release = r));
+      return p.ledger.show(id, kind);
+    };
+    const term = new FakeTerminal();
+    const watch = new MapWatch(new MapReader(p.world.root, p.ledger), slow, term, new PlainPalette(), { setInterval: () => 0, clearInterval: () => {} });
+    const running = watch.run();
+    await settle();
+    term.press("\r");
+    await settle();
+    term.press("q");
+    await running;
+    const frames = term.out.length;
+    release();
+    await settle();
+    expect(term.out.length).toBe(frames);
   });
 });

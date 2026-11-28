@@ -1,11 +1,13 @@
 // The goal map kept on a terminal screen: read again every few seconds (an unchanged ledger costs one directory
 // walk), redrawn on a change, a key or a resize. The person moves along the rows, opens one record on Enter, folds
-// next-action changes and pages. What it draws is renderFrame; where it draws is a Terminal.
+// next-action changes and pages. What it draws is renderFrame; where it draws is a Terminal. Once stopped, nothing
+// still running draws again: the terminal is the person's shell by then.
 
 import type { Ledger } from "../core/ledger.ts";
 import { recordDetailText } from "../view/detail-text.ts";
 import { type MapScreen, type OpenRecord, type Palette, pointOf, renderFrame, visibleRows } from "../view/frame.ts";
 import type { MapRow } from "../view/text.ts";
+import { type Key, KeyDecoder } from "./keys.ts";
 import type { MapReader } from "./map.ts";
 
 /** A screen to draw on and the keys typed into it. */
@@ -13,16 +15,31 @@ export interface Terminal {
   columns(): number;
   rows(): number;
   write(text: string): void;
-  onKey(handler: (key: string) => void): void;
+  /** raw input chunks; several keys may come in one */
+  onKey(handler: (chunk: string) => void): void;
   onResize(handler: () => void): void;
+  /** a signal asks the program to end: the terminal is restored before it is called */
+  onEnd(handler: () => void): void;
   start(): void;
+  /** restore the terminal and drop every handler; calling it again does nothing */
   stop(): void;
 }
 
-/** A process's own terminal: the alternate screen, raw keys, the cursor hidden until it stops. */
+/** A process's own terminal: the alternate screen, raw keys, the cursor hidden until it stops, also on a signal. */
 export class ProcessTerminal implements Terminal {
+  static readonly SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
   readonly #in: NodeJS.ReadStream;
   readonly #out: NodeJS.WriteStream;
+  #wasRaw = false;
+  #running = false;
+  #key: ((data: Buffer) => void) | null = null;
+  #resize: (() => void) | null = null;
+  #end: () => void = () => {};
+  readonly #signal = (signal: NodeJS.Signals) => {
+    this.stop();
+    this.#end();
+    process.exit(128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15 } as Record<string, number>)[signal]!);
+  };
 
   constructor(input: NodeJS.ReadStream = process.stdin, output: NodeJS.WriteStream = process.stdout) {
     this.#in = input;
@@ -36,21 +53,34 @@ export class ProcessTerminal implements Terminal {
     return this.#out.rows || 24;
   }
   write(text: string) {
-    this.#out.write(text);
+    if (this.#running) this.#out.write(text);
   }
-  onKey(handler: (key: string) => void) {
-    this.#in.on("data", (data: Buffer) => handler(data.toString("utf8")));
+  onKey(handler: (chunk: string) => void) {
+    this.#key = (data) => handler(data.toString("utf8"));
+    this.#in.on("data", this.#key);
   }
   onResize(handler: () => void) {
+    this.#resize = handler;
     this.#out.on("resize", handler);
   }
+  onEnd(handler: () => void) {
+    this.#end = handler;
+  }
   start() {
+    this.#running = true;
+    for (const s of ProcessTerminal.SIGNALS) process.on(s, this.#signal);
     this.#out.write("\x1b[?1049h\x1b[?25l");
+    this.#wasRaw = !!this.#in.isRaw;
     if (this.#in.isTTY) this.#in.setRawMode(true);
     this.#in.resume();
   }
   stop() {
-    if (this.#in.isTTY) this.#in.setRawMode(false);
+    if (!this.#running) return;
+    this.#running = false;
+    for (const s of ProcessTerminal.SIGNALS) process.off(s, this.#signal);
+    if (this.#key) this.#in.off("data", this.#key);
+    if (this.#resize) this.#out.off("resize", this.#resize);
+    if (this.#in.isTTY) this.#in.setRawMode(this.#wasRaw);
     this.#in.pause();
     this.#out.write("\x1b[?25h\x1b[?1049l");
   }
@@ -62,14 +92,13 @@ export interface WatchOptions {
   clearInterval?: (handle: unknown) => void;
 }
 
-const KEY = { up: "\x1b[A", down: "\x1b[B", pageUp: "\x1b[5~", pageDown: "\x1b[6~", home: "\x1b[H", end: "\x1b[F", ctrlC: "\x03" } as const;
-
 export class MapWatch {
   readonly #reader: MapReader;
   readonly #ledger: Ledger;
   readonly #term: Terminal;
   readonly #palette: Palette;
   readonly #opts: Required<WatchOptions>;
+  readonly #decoder = new KeyDecoder();
   #map: MapScreen | null = null;
   #version: string | undefined;
   #notice: string | undefined;
@@ -81,6 +110,12 @@ export class MapWatch {
   #open: OpenRecord | null = null;
   /** the last opening asked for: an older one finishing late does not replace it */
   #seq = 0;
+  /** one read of the map at a time; a poll during one asks for one more after it */
+  #reading: Promise<void> | null = null;
+  #again = false;
+  /** keys are handled one after another, in the order typed */
+  #keys: Promise<void> = Promise.resolve();
+  #stopped = false;
   #done: (() => void) | null = null;
 
   constructor(reader: MapReader, ledger: Ledger, terminal: Terminal, palette: Palette, opts: WatchOptions = {}) {
@@ -91,38 +126,76 @@ export class MapWatch {
     this.#opts = { pollMs: opts.pollMs ?? 2_000, setInterval: opts.setInterval ?? ((fn, ms) => setInterval(fn, ms)), clearInterval: opts.clearInterval ?? ((h) => clearInterval(h as NodeJS.Timeout)) };
   }
 
-  /** Draw until the person quits (q or Ctrl-C). */
+  /** Draw until the person quits (q or Ctrl-C) or a signal ends it. */
   async run(): Promise<void> {
-    this.#term.start();
-    this.#term.write("\x1b[HReading the map…\x1b[J"); // the first read can take a moment
     const finished = new Promise<void>((resolve) => (this.#done = resolve));
-    this.#term.onKey((key) => void this.key(key));
-    this.#term.onResize(() => this.draw());
-    const timer = this.#opts.setInterval(() => void this.refresh(), this.#opts.pollMs);
+    let timer: unknown = null;
     try {
-      await this.refresh();
+      this.#term.onEnd(() => this.#quit());
+      this.#term.onKey((chunk) => {
+        for (const key of this.#decoder.feed(chunk)) this.#keys = this.#keys.then(() => this.key(key)).catch((error) => this.#fail(error));
+      });
+      this.#term.onResize(() => {
+        this.#select(this.#selected); // a shorter screen keeps the selected row on the page
+        this.draw();
+      });
+      this.#term.start();
+      this.#term.write("\x1b[HReading the map…\x1b[J"); // the first read can take a moment
+      timer = this.#opts.setInterval(() => void this.refresh(), this.#opts.pollMs);
+      void this.refresh(); // not awaited: q works while the first read is still running
       await finished;
     } finally {
-      this.#opts.clearInterval(timer);
+      this.#quit();
+      if (timer !== null) this.#opts.clearInterval(timer);
       this.#term.stop();
     }
   }
 
-  /** Read the map again; draw when it changed. */
-  async refresh(): Promise<void> {
+  #quit() {
+    this.#stopped = true;
+    this.#seq++; // a record still opening is not drawn
+    this.#done?.();
+  }
+
+  #fail(error: unknown) {
+    this.#notice = `Error: ${String(error).slice(0, 200)}`;
+    this.draw();
+  }
+
+  /** Read the map again and draw when it changed; a call during a read makes one more read after it. */
+  refresh(): Promise<void> {
+    if (this.#reading) {
+      this.#again = true;
+      return this.#reading;
+    }
+    this.#reading = (async () => {
+      do {
+        this.#again = false;
+        await this.#readOnce();
+      } while (this.#again && !this.#stopped);
+    })().finally(() => (this.#reading = null));
+    return this.#reading;
+  }
+
+  async #readOnce(): Promise<void> {
+    let changed = false;
     try {
       const answer = await this.#reader.read({ format: "rows", ...(this.#version ? { since: this.#version } : {}) });
+      if (this.#stopped) return;
+      if (this.#notice) changed = true; // a notice from a failed read goes once a read works
       this.#notice = undefined;
       if (answer.status === "ok") {
         this.#version = answer.version;
         this.#map = { root: answer.root, rows: answer.rows, waiting: answer.waiting };
         this.#reselect();
-      } else if (!this.#map) return;
-      else if (answer.status === "unchanged") return;
+        changed = true;
+      }
     } catch (error) {
+      if (this.#stopped) return;
       this.#notice = `Could not read the map: ${String(error).slice(0, 200)}`;
+      changed = true;
     }
-    this.draw();
+    if (changed) this.draw();
   }
 
   #rows() {
@@ -170,40 +243,38 @@ export class MapWatch {
   }
 
   draw(): void {
-    if (!this.#map && !this.#notice) return;
+    if (this.#stopped || (!this.#map && !this.#notice)) return;
     const frame = this.#frame();
     this.#offset = frame.offset;
+    if (this.#open) this.#open = { ...this.#open, start: frame.from }; // kept within the record, so p works at once
     this.#term.write(`\x1b[H${frame.lines.map((l) => `${l}\x1b[K`).join("\r\n")}\x1b[J`);
   }
 
-  async key(key: string): Promise<void> {
-    const { room, window } = this.#frame();
+  async key(key: Key): Promise<void> {
+    if (this.#stopped) return;
+    const { room, window, total } = this.#frame();
     switch (key) {
       case "q":
-      case KEY.ctrlC:
-        this.#done?.();
+      case "interrupt":
+        this.#quit();
         return;
-      case KEY.up:
+      case "up":
       case "k":
         this.#move(-1);
         break;
-      case KEY.down:
+      case "down":
       case "j":
         this.#move(1);
         break;
-      case KEY.pageUp:
-        this.#offset = Math.max(0, this.#offset - room);
-        this.#move(-1, room);
+      case "pageup":
+      case "pagedown":
+        this.#page(key === "pageup" ? -1 : 1, room);
         break;
-      case KEY.pageDown:
-        this.#offset += room;
-        this.#move(1, room);
-        break;
-      case KEY.home:
+      case "home":
       case "g":
         this.#select(this.#nearest(this.#rows(), 0, 1));
         break;
-      case KEY.end:
+      case "end":
       case "G":
         this.#select(this.#nearest(this.#rows(), this.#rows().length - 1, -1));
         break;
@@ -213,22 +284,35 @@ export class MapWatch {
         this.#select(this.#selected);
         break;
       case "x":
+      case "escape":
         this.#close();
         break;
       case "n":
-        if (this.#open) this.#open = { ...this.#open, start: this.#open.start + window };
+        if (this.#open) this.#open = { ...this.#open, start: Math.min(this.#open.start + window, Math.max(0, total - window)) };
         break;
       case "p":
         if (this.#open) this.#open = { ...this.#open, start: Math.max(0, this.#open.start - window) };
         break;
-      case "\r":
-      case "\n":
+      case "enter":
         await this.#choose();
         return;
       default:
         return;
     }
     this.draw();
+  }
+
+  /** One screen of map rows up or down; the selection goes to the first row of the new page that opens a record. */
+  #page(step: 1 | -1, room: number) {
+    const rows = this.#rows();
+    const offset = Math.min(Math.max(0, this.#offset + step * room), Math.max(0, rows.length - room));
+    if (offset === this.#offset) return this.#select(this.#nearest(rows, step > 0 ? rows.length - 1 : 0, step > 0 ? -1 : 1));
+    this.#offset = offset;
+    const at = this.#nearest(rows, offset, 1);
+    if (at >= offset && at < offset + room) {
+      this.#selected = at;
+      this.#selectedPoint = pointOf(rows[at]);
+    }
   }
 
   #close() {
@@ -242,22 +326,31 @@ export class MapWatch {
     const ref = row?.node?.ref;
     if (!row?.node || !ref) return;
     const point = pointOf(row);
-    if (this.#open && this.#open.ref === ref && this.#open.kind === row.node.refKind && this.#open.point === point) {
-      this.#close();
+    if (this.#open && this.#open.ref === ref && this.#open.kind === row.node.refKind) {
+      // the open record: its own row closes it; another of its rows only moves the mark (and outdates a slower open)
+      if (this.#open.point === point) this.#close();
+      else {
+        this.#seq++;
+        this.#open = { ...this.#open, point };
+      }
       this.draw();
       return;
     }
     const seq = ++this.#seq;
-    let lines: string[];
-    try {
-      const record = await this.#ledger.show(ref, row.node.refKind);
-      lines = record ? recordDetailText(record).split("\n") : [`${ref}: no such record any more`];
-    } catch (error) {
-      lines = [`Could not open ${ref}: ${String(error).slice(0, 200)}`];
-    }
-    if (seq !== this.#seq) return;
-    this.#open = { ref, kind: row.node.refKind, point, lane: row.node.lane, lines, start: 0 };
-    this.#select(this.#selected); // the box takes rows: keep the selected row on the page
-    this.draw();
+    const opening = (async () => {
+      try {
+        const record = await this.#ledger.show(ref, row.node!.refKind);
+        return record ? recordDetailText(record).split("\n") : [`${ref}: no such record any more`];
+      } catch (error) {
+        return [`Could not open ${ref}: ${String(error).slice(0, 200)}`];
+      }
+    })();
+    // not awaited by the key queue: x, q or another row can come while it opens, and make it stale
+    void opening.then((lines) => {
+      if (seq !== this.#seq || this.#stopped) return;
+      this.#open = { ref, kind: row.node!.refKind, point, lane: row.node!.lane, lines, start: 0 };
+      this.#select(this.#selected); // the box takes rows: keep the selected row on the page
+      this.draw();
+    });
   }
 }

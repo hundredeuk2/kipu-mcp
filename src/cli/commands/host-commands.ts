@@ -100,7 +100,7 @@ export class WatchCommand extends CliCommand {
   readonly usage = [
     "watch [--once] [--no-color]",
     "              the goal map on this terminal, kept current: ↑↓ move, Enter opens a record, f folds next actions,",
-    "              PgUp/PgDn page, q quits; --once (or output that is not a terminal) prints it once",
+    "              PgUp/PgDn page, q quits; --once (or output that is not a terminal, or TERM=dumb) prints it once",
   ];
 
   async execute(args: CliArgs, io: CliIo): Promise<number> {
@@ -115,7 +115,7 @@ export class WatchCommand extends CliCommand {
     const tty = !!process.stdout.isTTY && !!process.stdin.isTTY;
     const color = tty && !args.has("no-color") && !io.env.NO_COLOR && io.env.TERM !== "dumb";
     const palette = color ? new AnsiPalette(/truecolor|24bit/i.test(io.env.COLORTERM ?? "")) : new PlainPalette();
-    if (args.has("once") || !tty) {
+    if (args.has("once") || !tty || io.env.TERM === "dumb") {
       const answer = await reader.read({ format: "rows" });
       if (answer.status !== "ok") return 1;
       const columns = process.stdout.columns || Number(io.env.COLUMNS) || 100;

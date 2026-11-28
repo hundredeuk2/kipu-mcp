@@ -272,4 +272,27 @@ describe("init", () => {
     expect((await t.run([])).stdout).toMatch(/tracked by git already/);
     expect(await t.read(".git/info/exclude").catch(() => "")).not.toContain("settings.local.json");
   });
+
+  it("a .gitignore rule that re-includes the settings file is reported and nothing is added; a line already there is not added twice; with the plugin, nothing", async () => {
+    const mk = async () => {
+      const w = await world();
+      const git = (args: string[]) => exec("git", ["-c", "commit.gpgsign=false", ...args], { cwd: w.root });
+      await rm(join(w.root, ".git"), { recursive: true });
+      await git(["init", "-q"]);
+      return w;
+    };
+    const neg = await mk();
+    await neg.write(".gitignore", "!/.claude/settings.local.json\n");
+    expect((await neg.run([])).stdout).toMatch(/re-includes it/);
+    expect(await neg.read(".git/info/exclude").catch(() => "")).not.toContain("settings.local.json");
+    const dup = await mk();
+    await dup.write(".git/info/exclude", "/.claude/settings.local.json\n");
+    await dup.write(".gitignore", "!/.claude/settings.local.json\n"); // the line is there and still loses
+    await dup.run([]);
+    expect((await dup.read(".git/info/exclude")).match(/settings\.local\.json/g)).toHaveLength(1);
+    const plugin = await mk();
+    await writeFile(join(plugin.config, "settings.json"), JSON.stringify({ enabledPlugins: { [`${CLI_NAME}@${CLI_NAME}-local`]: true } }));
+    await plugin.run([]);
+    expect(await plugin.read(".git/info/exclude").catch(() => "")).not.toContain("settings.local.json");
+  });
 });
