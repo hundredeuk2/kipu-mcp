@@ -1,6 +1,6 @@
 {
   "name": "@hundredeuk2/kipu-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "An MCP server that remembers what you decided with your AI agent, and why — kept as Markdown in your repository and shown like git log --graph.",
   "type": "module",
   "license": "Apache-2.0",
@@ -44,7 +44,8 @@
     "docs",
     "examples",
     "README.md",
-    "README.ko.md"
+    "README.ko.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node -e \"for (const f of ['dist/cli/main.js','dist/mcp/main.js']) require('fs').chmodSync(f, 0o755)\"",
