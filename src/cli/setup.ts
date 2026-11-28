@@ -364,7 +364,7 @@ export class ProjectSetup {
   static cliCommand(path: string | undefined, platform: NodeJS.Platform): string {
     const windows = platform === "win32";
     // a package runner's own bin folder (npx, pnpm dlx, bunx) is gone once init returns: hooks cannot run from it
-    const temporary = (dir: string) => /[\\/](_npx|\.bun[\\/]install[\\/]cache)[\\/]|[\\/]dlx-[^\\/]+[\\/]|[\\/]bunx-[^\\/]+[\\/]/.test(`${dir}/`);
+    const temporary = (dir: string) => /[\\/](_npx|dlx|\.bun[\\/]install[\\/]cache)[\\/]|[\\/](dlx|bunx)-[^\\/]+[\\/]/.test(`${dir}/`);
     const names = windows ? [`${CLI_NAME}.cmd`, `${CLI_NAME}.exe`, `${CLI_NAME}.ps1`] : [CLI_NAME];
     const runnable = (file: string) => {
       try {

@@ -308,7 +308,7 @@ describe("init", () => {
 
   it("a package runner's temporary bin folder on PATH is not an installed CLI (npx, pnpm dlx, bunx)", async () => {
     const w = await world();
-    for (const tmp of [join(w.base, ".npm", "_npx", "a1b2", "node_modules", ".bin"), join(w.base, "pnpm", "dlx-x1", "node_modules", ".bin"), join(w.base, "tmp", "bunx-501-kipu", "node_modules", ".bin")]) {
+    for (const tmp of [join(w.base, ".npm", "_npx", "a1b2", "node_modules", ".bin"), join(w.base, "pnpm", "dlx-x1", "node_modules", ".bin"), join(w.base, "Library", "Caches", "pnpm", "dlx", "a1b2c3", "node_modules", ".bin"), join(w.base, "tmp", "bunx-501-kipu", "node_modules", ".bin")]) {
       await mkdir(tmp, { recursive: true });
       await writeFile(join(tmp, CLI_NAME), "#!/bin/sh\n");
       await chmod(join(tmp, CLI_NAME), 0o755);
