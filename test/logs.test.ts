@@ -305,6 +305,7 @@ describe("compactions in the session logs", () => {
         ...call("Bash", { command: "cd && kipu work set --id cd-home" }),
         ...call("Bash", { command: "cd ~/x && kipu work set --id cd-tilde" }),
         ...call("Bash", { command: "cd x && kipu work set --id cd-bare-name" }), // CDPATH may send it elsewhere
+        ...call("Bash", { command: 'cd "./odd\\dir" && kipu work set --id dq-backslash' }), // bash keeps this backslash
         // literal text in single quotes is not expanded: still read
         ...call("Bash", { command: "kipu decide --work literal --choice '$5 plan *' --reason r --by agent" }),
         // a flag-shaped value is the value of --purpose, not an --id: the generated id is the one written

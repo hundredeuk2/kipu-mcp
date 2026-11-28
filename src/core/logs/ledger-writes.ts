@@ -143,7 +143,7 @@ export class LedgerWrites {
    * A command line as the simple commands of a plain `&&` chain, each as words with quotes removed (backslash line
    * continuations joined), or null for anything else: `;`, `||`, `|`, `&`, a line break, a heredoc or redirect,
    * `(`, `)`, `{`, `}`, a comment, any expansion (`$` outside single quotes, a glob `*` `?` `[`) since its words are
-   * not known until the shell runs, or an unclosed quote. Only in a plain `&&` chain does the
+   * not known until the shell runs, a backslash inside double quotes, or an unclosed quote. Only in a plain `&&` chain does the
    * whole command succeeding mean that every part ran and succeeded. Not a shell: it only has to find the CLI.
    */
   static segments(command: string): string[][] | null {
@@ -163,7 +163,7 @@ export class LedgerWrites {
       if (quote) {
         if (ch === quote) quote = null;
         else if (quote === '"' && (ch === "`" || ch === "$")) return null; // expanded inside double quotes
-        else if (ch === "\\" && quote === '"' && k + 1 < text.length) word += text[++k];
+        else if (ch === "\\" && quote === '"') return null; // the shell keeps or drops it depending on the next character
         else word += ch;
         continue;
       }
