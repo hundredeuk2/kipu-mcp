@@ -6,9 +6,9 @@
 
 AI를 다루다 보면 추천과 결과를 빨리빨리 받아들이느라, 내가 뭘 정했는지, 왜 계획이 바뀌었는지, 어디로 돌아가야 하는지 놓치기 쉽습니다. 다음 세션의 에이전트도 마찬가지입니다. kipu는 그 기록을 저장소 안에 Markdown으로 남기고, 에이전트 옆에 지도로 보여 줍니다. 이정표가 git graph처럼 같이 보이니, 어디까지 왔고 어느 결정으로 돌아가면 되는지 바로 보입니다.
 
-![kipu 목표 지도: 목표는 줄기, 결정은 매듭, 내 결정을 기다리는 일은 맨 위](https://raw.githubusercontent.com/hundredeuk2/kipu-mcp/main/assets/goal-map.png)
+![kipu watch: 목표는 줄기, 결정은 매듭, 내 결정을 기다리는 일은 맨 위. 결정에서 Enter를 누르면 왜 바뀌었는지 나옵니다](https://raw.githubusercontent.com/hundredeuk2/kipu-mcp/main/assets/kipu-watch.gif)
 
-*예시 저장소의 목표 지도. Claude Code 옆 패널(시제품)에 그린 모습이며, MCP 서버는 패널 없이도 동작합니다.*
+*예시 저장소에서 `kipu watch`를 띄운 모습. 내 결정을 기다리는 일이 맨 위에 있고, 결정 줄에서 Enter를 누르면 왜 바뀌었는지와 무엇을 대신했는지 나옵니다. MCP 서버는 지도 없이도 동작합니다.*
 
 - **지금 어디인지** — 목표, 다음 할 일, 내가 정해 줘야 하는 일.
 - **무엇이 왜 바뀌었는지** — 교체된 결정도 지워지지 않고, 무엇으로 왜 바뀌었는지와 함께 남습니다.

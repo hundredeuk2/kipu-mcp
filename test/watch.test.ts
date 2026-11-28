@@ -363,4 +363,15 @@ describe("watch: bounds, keys and timing", () => {
     term.press("q");
     await running;
   });
+
+  it("the time column stays in line on the selected and the open row", async () => {
+    const { world, ledger, decision } = await project();
+    const answer = await new MapReader(world.root, ledger).read({ format: "rows" });
+    if (answer.status !== "ok") throw new Error("expected a map");
+    const frame = renderFrame(answer, { columns: 120, rows: Infinity, folded: false, offset: 0, selected: 1, open: { ref: decision, kind: "decision", point: "none", lane: 0, lines: ["x"], start: 0 } }, new PlainPalette());
+    const columns = frame.lines.map((l) => l.search(/\d\d-\d\d \d\d:\d\d/)).filter((i) => i >= 0);
+    expect(columns.length).toBeGreaterThan(2);
+    expect(new Set(columns).size).toBe(1);
+    expect(frame.lines.some((l) => l.includes("› "))).toBe(true);
+  });
 });

@@ -6,9 +6,9 @@
 
 You accept AI suggestions fast. Hours later you can't say what you decided, why the plan changed, or which choice to go back to — and neither can the agent's next session. kipu keeps that record as plain Markdown in your repo and draws the map beside your agent.
 
-![The kipu goal map: goals as lanes, decisions as knots, what waits for you on top](https://raw.githubusercontent.com/hundredeuk2/kipu-mcp/main/assets/goal-map.png)
+![kipu watch: goals as lanes, decisions as knots, what waits for you on top; Enter on a decision shows why it changed](https://raw.githubusercontent.com/hundredeuk2/kipu-mcp/main/assets/kipu-watch.gif)
 
-*A demo repository's goal map in the optional pane beside Claude Code (a prototype). The MCP server works on its own.*
+*`kipu watch` in a demo repository: what waits for you on top, and Enter on a decision shows why it changed and what it replaced. The MCP server works on its own; the map is optional.*
 
 - **Where you are** — goals, next actions, and what waits for you to decide.
 - **What changed and why** — replaced decisions stay, linked to what replaced them and the reason.
