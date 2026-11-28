@@ -245,3 +245,130 @@ describe("Codex adapter: current rollout format", () => {
     expect(stdout).toBe("600000");
   });
 });
+
+describe("compactions in the session logs", () => {
+  it("reads where a session was compacted and what it wrote, through the tools or the CLI, skipping subagents", async () => {
+    const { logs, root, base } = await makeWorld({ logs: false });
+    const dir = join(logs.claudeDir, "projects", ClaudeCodeLogs.projectDirName(root));
+    await mkdir(dir, { recursive: true });
+    const other = join(base, "other-repo");
+    await mkdir(join(other, ".git"), { recursive: true });
+    let n = 0;
+    const line = (o: object) => JSON.stringify({ cwd: root, sessionId: "cli-session", timestamp: "2026-11-20T10:00:00.000Z", ...o });
+    // a call and its result; ok=false is a refused or failed call
+    const call = (name: string, input: object, ok = true, result = "", extra: object = {}) => {
+      const id = `toolu_${++n}`;
+      return [
+        line({ type: "assistant", uuid: `a-${n}`, message: { role: "assistant", content: [{ type: "tool_use", id, name, input }] }, ...extra }),
+        line({ type: "user", uuid: `r-${n}`, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: result, ...(ok ? {} : { is_error: true }) }] }, ...extra }),
+      ];
+    };
+    await writeFile(
+      join(dir, "cli-session.jsonl"),
+      [
+        line({ type: "user", uuid: "u", message: { role: "user", content: "go" } }),
+        ...call("Bash", { command: 'cd ./x && kipu work set --id "pay" --purpose "fix --id wrong bug"' }),
+        ...call("Bash", { command: 'node "/some checkout/dist/cli/main.js" supersede --choice z \\\n  --old d-1' }),
+        ...call("Bash", { command: "kipu work set --purpose new" }, true, "created: w-made\n"),
+        ...call("mcp__kipu__record_decision", { work_id: "auth", choice: "c" }),
+        ...call("mcp__kipu__set_work_context", { purpose: "p" }, true, JSON.stringify({ status: "created", work: { id: "w-mcp" } })),
+        // not writes to this ledger
+        ...call("Bash", { command: 'echo "kipu work set --id echoed"' }),
+        ...call("Bash", { command: `kipu work set --id foreign-root --root ${other}` }),
+        ...call("Bash", { command: `KIPU_ROOT=${other} kipu decide --work foreign-env --choice c` }),
+        ...call("Bash", { command: `cd ${other} && kipu work set --id foreign-cd` }),
+        ...call("mcp__kipu__record_decision", { work_id: "refused", choice: "c" }, false, "provenance_unverified"),
+        // a successful script whose kipu part may not have run, or wrote elsewhere: not read
+        ...call("Bash", { command: "true || kipu work set --id or-branch" }),
+        ...call("Bash", { command: "false && kipu work set --id skipped; true" }),
+        ...call("Bash", { command: "echo hi # ; kipu work set --id comment" }),
+        ...call("Bash", { command: "cat <<'EOF'\nkipu work set --id heredoc\nEOF" }),
+        ...call("Bash", { command: `(cd ${other} && kipu work set --id subshell)` }),
+        ...call("Bash", { command: `pushd ${other} && kipu work set --id pushd` }),
+        ...call("Bash", { command: "cd - && kipu work set --id cd-back" }),
+        ...call("Bash", { command: `export KIPU_ROOT=${other} && kipu work set --id exported` }),
+        ...call("Bash", { command: `KIPU_ROOT=${other}\nkipu work set --id assigned` }),
+        ...call("Bash", { command: "kipu work set --id $(cat id)" }),
+        ...call("Bash", { command: "kipu work set --id from-pipe | head" }),
+        ...call("Bash", { command: `builtin cd ${other} && kipu work set --id builtin-cd` }),
+        ...call("Bash", { command: `command cd ${other} && kipu work set --id command-cd` }),
+        ...call("Bash", { command: `FOO=1 cd ${other} && kipu work set --id prefixed-cd` }),
+        ...call("Bash", { command: "cd ~someone/repo && kipu work set --id tilde-user" }),
+        ...call("Bash", { command: "kipu work set --id helped --help" }),
+        ...call("Bash", { command: "kipu decide --work helped-too --help=1" }),
+        ...call("Bash", { command: "printf 'created: fake\\n' && kipu work set --purpose another" }, true, "created: fake\ncreated: w-real (active) another\n"),
+        ...call("Bash", { command: "kipu work set --purpose one && kipu work set --purpose two" }, true, "created: w-one\ncreated: w-two\n"),
+        ...call("Bash", { command: "kipu work set --id expanded-root --purpose p $FLAGS" }),
+        ...call("Bash", { command: 'kipu work set --id quoted-expansion "$FLAGS"' }),
+        ...call("Bash", { command: "kipu work set --id globbed --purpose *" }),
+        ...call("Bash", { command: "cd -P && kipu work set --id cd-option" }),
+        ...call("Bash", { command: "cd && kipu work set --id cd-home" }),
+        ...call("Bash", { command: "cd ~/x && kipu work set --id cd-tilde" }),
+        ...call("Bash", { command: "cd x && kipu work set --id cd-bare-name" }), // CDPATH may send it elsewhere
+        ...call("Bash", { command: 'cd "./odd\\dir" && kipu work set --id dq-backslash' }), // bash keeps this backslash
+        // literal text in single quotes is not expanded: still read
+        ...call("Bash", { command: "kipu decide --work literal --choice '$5 plan *' --reason r --by agent" }),
+        // a flag-shaped value is the value of --purpose, not an --id: the generated id is the one written
+        ...call("Bash", { command: 'kipu work set --purpose "--id=flagged"' }, true, "created: w-flag (active) --id=flagged\n"),
+        ...call("mcp__kipu__set_work_context", { work_id: "sidechain-work" }, true, "", { isSidechain: true }),
+        line({ type: "system", subtype: "compact_boundary", uuid: "cb", timestamp: "2026-11-20T10:05:00.000Z", compactMetadata: { trigger: "auto", preTokens: 1.5, postTokens: -1 } }),
+        line({ type: "system", subtype: "compact_boundary", uuid: "cb-side", isSidechain: true, timestamp: "2026-11-20T10:06:00.000Z", compactMetadata: { trigger: "auto" } }),
+      ].join("\n"),
+    );
+    const found = await SessionLogs.fromEnv(logs).compactions(root);
+    expect(found).toHaveLength(1); // the subagent's own compaction is not this session's
+    expect(found[0]).toMatchObject({ client: "claude-code", trigger: "auto", tokens_before: null, tokens_after: null }); // counts must be whole and >= 0
+    expect(found[0]!.wrote.works.sort()).toEqual(["auth", "literal", "pay", "w-flag", "w-made", "w-mcp"]);
+    expect(found[0]!.wrote.decisions).toEqual(["d-1"]);
+  });
+
+  it("reads Codex CLI writes from completed commands that exited 0", async () => {
+    const { logs, root } = await makeWorld({ logs: false });
+    const day = join(logs.codexDir, "sessions", "2026", "11", "20");
+    await mkdir(day, { recursive: true });
+    const id = "44444444-dddd-4eee-8fff-000000000004";
+    const item = (o: object) => JSON.stringify({ timestamp: "2026-11-20T10:00:00.000Z", type: "event_msg", payload: { type: "item_completed", item: o } });
+    const command = (script: string, exit: number) => item({ type: "CommandExecution", command: ["/bin/zsh", "-lc", script], cwd: root, status: exit === 0 ? "completed" : "failed", exit_code: exit, aggregated_output: "" });
+    await writeFile(
+      join(day, `rollout-2026-11-20T10-00-00-${id}.jsonl`),
+      [
+        JSON.stringify({ timestamp: "2026-11-20T10:00:00.000Z", type: "session_meta", payload: { id, cwd: root, source: "cli" } }),
+        command("kipu work set --id from-cli --next x", 0),
+        command("kipu work set --id failed-cli --next x", 1),
+        item({ type: "McpToolCall", server: "kipu", tool: "set_work_context", arguments: { work_id: "refused-mcp" }, status: "completed", result: { isError: true, content: [] } }),
+        item({ type: "McpToolCall", server: "kipu", tool: "set_work_context", arguments: { work_id: "from-mcp" }, status: "completed", result: { content: [] } }),
+        JSON.stringify({ timestamp: "2026-11-20T10:05:00.000Z", type: "compacted", payload: { message: "" } }),
+      ].join("\n") + "\n",
+    );
+    const found = await SessionLogs.fromEnv(logs).compactions(root);
+    expect(found.map((c) => c.wrote.works.sort())).toEqual([["from-cli", "from-mcp"]]);
+  });
+
+  it("one unreadable session file loses only its own marks", async () => {
+    const { logs, root } = await makeWorld();
+    class Flaky extends ClaudeCodeLogs {
+      protected override async *jsonLines(path: string, keep?: (line: string) => boolean) {
+        if (keep && path.endsWith("broken.jsonl")) throw new Error("EIO"); // its cwd reads fine; the scan fails
+        yield* super.jsonLines(path, keep);
+      }
+    }
+    const dir = join(logs.claudeDir, "projects", ClaudeCodeLogs.projectDirName(root));
+    await writeFile(join(dir, "broken.jsonl"), JSON.stringify({ type: "user", cwd: root, uuid: "x", timestamp: "2026-11-20T09:00:00.000Z", message: { role: "user", content: "x" } }));
+    const found = await new Flaky(logs.claudeDir).compactions(root);
+    expect(found.map((c) => c.trigger)).toEqual(["manual"]); // the fixture session's mark survives
+  });
+});
+
+describe("Codex compactions with many other sessions", () => {
+  it("finds this project's marks however many newer rollouts other projects have", async () => {
+    const { logs, root } = await makeWorld();
+    const day = join(logs.codexDir, "sessions", "2026", "11", "29");
+    await mkdir(day, { recursive: true });
+    for (let i = 0; i < 305; i++) {
+      const id = `99999999-0000-4000-8000-${String(i).padStart(12, "0")}`;
+      await writeFile(join(day, `rollout-2026-11-29T10-00-${String(i).padStart(3, "0")}-${id}.jsonl`), JSON.stringify({ timestamp: "2026-11-29T10:00:00.000Z", type: "session_meta", payload: { id, cwd: "/elsewhere", source: "cli" } }) + "\n");
+    }
+    const found = await SessionLogs.fromEnv(logs).compactions(root);
+    expect(found.filter((c) => c.client === "codex").map((c) => c.wrote.works)).toEqual([["a"]]);
+  });
+});

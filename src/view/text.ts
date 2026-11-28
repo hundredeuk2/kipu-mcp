@@ -4,7 +4,7 @@
 // Each lane is two cells wide: the lane's own glyph, then a filler that carries a horizontal line to the right.
 
 import { copy as viewCopy } from './copy.ts';
-import { nodeLabel } from './labels.ts';
+import { compactionLabel, nodeLabel } from './labels.ts';
 import type { layoutGoalMap } from './layout.ts';
 import type { GoalGraph } from './model.ts';
 
@@ -34,7 +34,7 @@ function glyph(c:Cell) {
 export function textGraph(layout:Layout, graph:GoalGraph, copy:typeof viewCopy=viewCopy):TextMap {
   const { left, laneWidth } = layout;
   const laneOf=(x:number)=>Math.round((x-left)/laneWidth);
-  const points=[...layout.nodes.map(n=>n.y),...layout.gaps.map(g=>g.y)];
+  const points=[...layout.nodes.map(n=>n.y),...layout.gaps.map(g=>g.y),...layout.compactions.map(c=>c.y)];
   if(!points.length)return {lanes:0,rows:[],waiting:[]};
   const top=Math.min(...points),step=32;
   const rowOf=(y:number)=>Math.round((y-top)/step);
@@ -93,6 +93,8 @@ export function textGraph(layout:Layout, graph:GoalGraph, copy:typeof viewCopy=v
     if(w?.waiting_on_user&&!['done','dropped'].includes(w.status)){node.waiting=w.waiting_on_user;waiting.push({work:w.id,ask:w.waiting_on_user,lane:node.lane});}
   }
   for(const g of layout.gaps)nodeAt.set(rowOf(g.y),{work:null,kind:'gap',label:copy.gap,title:g.date,at:null,lane:null,glyph:null,head:false});
+  const marked=new Map<number,Set<number>|null>();
+  for(const c of layout.compactions){marked.set(rowOf(c.y),c.xs?new Set(c.xs.map(laneOf)):null);const x=graph.compactions![c.index]!;nodeAt.set(rowOf(c.y),{work:null,kind:'compaction',label:copy.compacted,title:compactionLabel(x,copy),at:c.at,lane:null,glyph:null,head:false});}
 
   const rows:MapRow[]=[];
   for(let gr=0;gr<grid.length;gr++){
@@ -105,6 +107,13 @@ export function textGraph(layout:Layout, graph:GoalGraph, copy:typeof viewCopy=v
       if(!(above?.glyph&&below?.glyph&&lane!=null&&below.lane===lane&&line[lane*2]?.dirs.has('u')))continue;
     }
     const cells=line.map((c,col):MapCell=>{
+      // a compaction row crosses the lanes of what its session wrote with a dashed mark (┄┼┄); other lanes run on
+      if(node?.kind==='compaction'){
+        const lanes=marked.get(gr/2),vertical=c.dirs.has('u')||c.dirs.has('d');
+        if(lanes===null)return vertical?{text:glyph(c),lane:c.lane??col/2}:{text:'┄',lane:null};
+        const near=[col/2,(col-1)/2,(col+1)/2].find(l=>Number.isInteger(l)&&lanes?.has(l));
+        if(near!==undefined)return col%2===0?{text:vertical?'┼':'┄',lane:near}:{text:'┄',lane:near};
+      }
       if(node?.glyph&&node.lane!==null&&col===node.lane*2)return {text:node.glyph,lane:node.lane};
       if(col%2===1)return {text:c.dirs.has('l')||c.dirs.has('r')?glyph({...c,dirs:new Set(['l','r'])}):' ',lane:c.lane};
       return {text:glyph(c),lane:c.lane??col/2};

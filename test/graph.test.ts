@@ -93,6 +93,9 @@ const GraphV1 = z
     activity: z
       .array(z.object({ date: z.string().regex(/^\d{4}-\d\d-\d\d$/), commits: z.number().int().min(0), commits_linked: z.number().int().min(0), ledger_events: z.number().int().min(0) }).strict())
       .optional(),
+    compactions: z
+      .array(z.object({ at: stamp, client: z.enum(["claude-code", "codex"]), works: z.array(id).min(1), trigger: z.enum(["auto", "manual"]).nullable(), tokens_before: z.number().int().min(0).nullable(), tokens_after: z.number().int().min(0).nullable() }).strict())
+      .optional(),
   })
   .strict();
 
@@ -780,5 +783,110 @@ describe("decisions carry their recorded alternatives", () => {
     expect(byId[b.decision.id]).toHaveLength(10);
     expect(byId[b.decision.id]![0]!.endsWith("…")).toBe(true);
     expect(Array.from(byId[b.decision.id]![0]!).length).toBeLessThanOrEqual(200);
+  });
+});
+
+describe("compactions: where an agent's context was compacted", () => {
+  async function world(start: string) {
+    const w = await makeWorld();
+    let t = Date.parse(start);
+    const clock = { set: (iso: string) => (t = Date.parse(iso)) };
+    const ledger = new Ledger(w.root, { logs: w.logs, now: () => new Date((t += 1000)) });
+    return { ...w, ledger, clock };
+  }
+
+  it("marks this project's compactions in both clients, only while the ledger existed", async () => {
+    const { ledger, clock } = await world("2026-11-20T09:00:00.000Z");
+    await ledger.setWorkContext({ work_id: "a", purpose: "A", top_level: true }, "cli");
+    clock.set("2026-11-23T09:00:00.000Z");
+    const g = await ledger.goalGraph({ activity: false });
+    expect(GraphV1.parse(g)).toEqual(g);
+    // the Claude Code session's manual /compact and this project's Codex rollout; the other project's rollout is not here
+    expect(g.compactions?.map((c) => [c.client, c.works, c.trigger, c.tokens_before, c.tokens_after])).toEqual([
+      ["claude-code", ["a"], "manual", 180000, 12000],
+      ["codex", ["a"], null, null, null],
+    ]);
+    expect(JSON.stringify(g.compactions)).not.toContain("11111111-aaaa"); // no session ids in a graph meant to be shared
+    expect(g.compactions?.[0]?.at).toBe(localIso("2026-11-20T10:08:00.000Z"));
+    expect((await ledger.goalGraph({ activity: false, compactions: false })).compactions).toBeUndefined();
+
+    const later = await world("2026-11-22T09:00:00.000Z");
+    await later.ledger.setWorkContext({ work_id: "a", purpose: "A", top_level: true }, "cli");
+    expect((await later.ledger.goalGraph({ activity: false })).compactions).toBeUndefined(); // both happened before it started
+  });
+
+  it("with human_session_paths, only the person's own sessions", async () => {
+    const { ledger, clock, root, base } = await world("2026-11-20T09:00:00.000Z");
+    await ledger.setWorkContext({ work_id: "a", purpose: "A", top_level: true }, "cli");
+    await writeFile(join(root, STORE_DIR, "config.json"), JSON.stringify({ human_session_paths: [join(base, "elsewhere")] }));
+    clock.set("2026-11-23T09:00:00.000Z");
+    expect((await ledger.goalGraph({ activity: false })).compactions).toBeUndefined();
+  });
+
+  it("keeps only marks of sessions that wrote here, on what they wrote, in time order", async () => {
+    const w = await makeWorld();
+    let t = Date.parse("2026-11-20T09:00:00.000Z");
+    const mark = (at: string, works: string[], decisions: string[] = []) => ({ client: "claude-code" as const, session: "s", at, trigger: "auto" as const, tokens_before: 10, tokens_after: 1, wrote: { works, decisions } });
+    const source = { read: async () => [mark("2026-11-21T00:00:00.000Z", ["b", "nope"]), mark("2026-11-20T12:00:00.000Z", [], ["DECISION"]), mark("2026-11-20T11:00:00.000Z", ["unknown"])] };
+    const ledger = new Ledger(w.root, { logs: w.logs, now: () => new Date((t += 1000)) }, { compactions: source });
+    await ledger.setWorkContext({ work_id: "a", purpose: "A", top_level: true }, "cli");
+    await ledger.setWorkContext({ work_id: "b", purpose: "B", parent: "a" }, "cli");
+    const d = await ledger.recordDecision({ work_id: "a", choice: "c", reason: "r", decided_by: "agent" }, "cli");
+    const decisionId = (d as { decision: { id: string } }).decision.id;
+    source.read = async () => [mark("2026-11-21T00:00:00.000Z", ["b", "nope"]), mark("2026-11-20T12:00:00.000Z", [], [decisionId]), mark("2026-11-20T11:00:00.000Z", ["unknown"])];
+    t = Date.parse("2026-11-23T09:00:00.000Z");
+    const g = await ledger.goalGraph({ activity: false });
+    // a superseded decision's id reaches its work; a session that wrote nothing on this map is not drawn
+    expect(g.compactions?.map((c) => c.works)).toEqual([["a"], ["b"]]);
+  });
+
+  it("draws a compaction as a dashed mark across the lanes its session wrote to, the others running on", async () => {
+    const { ledger, clock, root } = await world("2026-11-20T09:00:00.000Z");
+    await ledger.setWorkContext({ work_id: "a", purpose: "A", top_level: true }, "cli");
+    await ledger.setWorkContext({ work_id: "b", purpose: "B", parent: "a" }, "cli");
+    clock.set("2026-11-23T09:00:00.000Z");
+    const { MapReader } = await import("../src/live/map.ts");
+    const map = await new MapReader(root, ledger).read({ format: "rows" });
+    if (map.status !== "ok" || map.format !== "rows") throw new Error("expected rows");
+    const rows = map.rows.filter((r) => r.node?.kind === "compaction");
+    expect(rows.map((r) => [r.node!.label, r.node!.title])).toEqual([
+      ["Context compacted", "Codex · a"],
+      ["Context compacted", "Claude Code · manual · 180k → 12k tokens · a"],
+    ]);
+    for (const r of rows) {
+      expect(r.cells[0]!.text).toBe("┼"); // the sessions wrote to "a": its lane is crossed
+      expect(r.cells[1]!.text).toBe("┄");
+      expect(r.cells.slice(2).every((c) => c.text !== "┼")).toBe(true); // "b" was not theirs
+    }
+    const page = await new MapReader(root, ledger).read({ format: "html" });
+    if (page.status !== "ok" || page.format !== "html") throw new Error("expected html");
+    expect(page.html).toContain("where an agent’s context was compacted");
+  });
+});
+
+describe("compaction marks and reused lanes", () => {
+  it("marks a work's lane only while that work runs there, not another work reusing it", async () => {
+    const { parseGraph } = await import("../src/view/model.ts");
+    const { layoutGoalMap } = await import("../src/view/layout.ts");
+    const { textGraph } = await import("../src/view/text.ts");
+    const at = (s: number) => new Date(Date.parse("2026-11-20T09:00:00.000Z") + s * 1000).toISOString();
+    const work = (id: string, created: number, updated: number, status: string, parent: string | null) => ({ id, purpose: id, status, parent, replaced_by: null, next_action: "", created_at: at(created), updated_at: at(updated), top_level_confirmed: parent === null, last_event_at: at(updated), parent_linked_late: false });
+    const ev = (s: number, kind: string, w: string, to: string, from: string | null = null) => ({ at: at(s), kind, work: w, ref: null, from, to, reason: "", client: "cli" });
+    // B (t1..t3) and C (t8..) are children of A and reuse one lane; the session compacted at t2 and wrote only C
+    const g = parseGraph({
+      version: 1, minor: 1, root: "r", generated_at: at(20),
+      works: [work("A", 0, 0, "active", null), work("B", 1, 3, "done", "A"), work("C", 8, 8, "active", "A")],
+      decisions: [],
+      events: [ev(0, "work_created", "A", "active"), ev(1, "work_created", "B", "active"), ev(3, "status_changed", "B", "done", "active"), ev(8, "work_created", "C", "active")],
+      coverage: { ledger_started_at: at(0) },
+      compactions: [{ at: at(2), client: "claude-code", works: ["C"], trigger: "auto", tokens_before: null, tokens_after: null }],
+    });
+    const layout = layoutGoalMap(g, Date.parse(at(20)));
+    const lane = (id: string) => layout.nodes.find((n) => n.id === "work-" + id)!.x;
+    expect(lane("B")).toBe(lane("C")); // the reused lane
+    expect(layout.compactions[0]!.xs).toEqual([]); // C did not run there yet: B's line is not marked
+    const row = textGraph(layout, g).rows.find((r) => r.node?.kind === "compaction")!;
+    expect(row.cells.some((c) => c.text === "┼")).toBe(false);
+    expect(row.node!.title).toContain("C"); // the row still says whose session it was
   });
 });

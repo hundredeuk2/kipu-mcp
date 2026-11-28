@@ -34,7 +34,11 @@ export function layoutGoalMap(g:GoalGraph, now=Date.now()) {
   const rootKey=[...groups.keys()].filter(k=>!works.get(k)?.parent||!works.has(works.get(k)!.parent!)).sort((a,b)=>Number(!!works.get(b)?.top_level_confirmed)-Number(!!works.get(a)?.top_level_confirmed)||Math.min(...nodes.filter(n=>groups.get(a)!.includes(n.work)).map(n=>n.order))-Math.min(...nodes.filter(n=>groups.get(b)!.includes(n.work)).map(n=>n.order)))[0];
   if(rootKey&&nodes.length){const first=Math.min(...nodes.map(n=>n.order));nodes.push({id:'start',work:rootKey,eventIndex:null,kind:'ledger_start',at:g.coverage?.ledger_started_at??null,order:first-1,x:0,y:0,current:false,uncertain:false});}
   const gaps=(g.activity??[]).filter(a=>!!g.coverage?.ledger_started_at&&a.date>=g.coverage.ledger_started_at.slice(0,10)&&a.commits>0&&a.ledger_events===0).map(a=>({date:a.date,order:Date.parse(a.date+'T12:00:00Z'),y:0}));
-  const ordered=[...nodes,...gaps].sort((a,b)=>a.order-b.order);
+  // where an agent's context was compacted, while the ledger existed: a marker row of its own, like a gap
+  const started=g.coverage?.ledger_started_at?Date.parse(g.coverage.ledger_started_at):-Infinity;
+  // xs: the lanes of the works the compacted session wrote to (null: a producer that does not say, so across the map)
+  const compactions=(g.compactions??[]).map((c,index)=>({index,at:c.at,order:Date.parse(c.at),y:0,xs:null as number[]|null})).filter(c=>c.order>=started);
+  const ordered=[...nodes,...gaps,...compactions].sort((a,b)=>a.order-b.order);
   const historyTop=LEFT;
   ordered.forEach((n,i)=>{n.y=historyTop+i*ROW;});
   // Lanes: each trunk (a goal and the goals that replaced it) and each side branch takes the leftmost lane that is
@@ -61,6 +65,8 @@ export function layoutGoalMap(g:GoalGraph, now=Date.now()) {
   for(const id of groups.keys())if(!lanes.has(id))lanes.set(id,nextLane++);
   for(const w of g.works)if((byFrom.has(w.id)||byTo.has(w.id))&&!side.has(w.id))side.set(w.id,nextLane++);
   for(const n of nodes){n.x=n.id==='start'?base(n.work):position(n.work,n.order);const w=works.get(n.work)!;n.uncertain=n.uncertain||(!!w.parent_linked_late&&['work_created','parent_changed'].includes(n.kind))||(n.kind==='work_current'&&['active','blocked'].includes(w.status)&&!!w.last_event_at&&(now-Date.parse(w.last_event_at)>3*86400000||!!g.activity?.some(a=>a.commits>0&&a.date>w.last_event_at!.slice(0,10))));}
+  // only where the work itself runs at that moment: a lane reused by another work is not this session's
+  for(const c of compactions){const ids=g.compactions![c.index]!.works;if(ids?.length)c.xs=[...new Set(ids.filter(id=>works.has(id)&&firstOf(id).order<=c.order&&c.order<=endOf(id).order).map(id=>position(id,c.order)))].sort((a,b)=>a-b);}
   for(const t of transitions){const fork=nodes.find(n=>t.eventIndex===null?n.id==='transition-'+t.from:n.eventIndex===t.eventIndex)!;t.x=base(t.from);t.y=fork.y;fork.x=t.x;}
   type Edge={from:string;to:string;x1:number;y1:number;x2:number;y2:number;kind:string};
   const edges:Edge[]=[];
@@ -119,9 +125,10 @@ export function layoutGoalMap(g:GoalGraph, now=Date.now()) {
   for(const link of parentLinks){link.y1=bottom-link.y1;link.y2=bottom-link.y2;}
   for(const transition of transitions)transition.y=bottom-transition.y;
   for(const gap of gaps)gap.y=bottom-gap.y;
+  for(const c of compactions)c.y=bottom-c.y;
   // One label beside each work's latest point, not its undated origin.
   for(const head of heads){const latest=nodes.filter(n=>n.work===head.work).sort((a,b)=>b.order-a.order)[0]!;head.node=latest.id;head.x=latest.x;head.y=latest.y;}
 
   const textX=LEFT+Math.max(1,nextLane)*LANE;
-  return {nodes,edges,transitions,parentLinks,heads,gaps,mainGoals,lanes:Object.fromEntries([...lanes].map(([id,lane])=>[id,LEFT+lane*LANE])),laneWidth:LANE,left:LEFT,textX,width:Math.max(320,textX+640),height:Math.max(240,historyTop+ordered.length*ROW+LEFT),ignoredEvents:g.events.length-events.length};
+  return {nodes,edges,transitions,parentLinks,heads,gaps,compactions,mainGoals,lanes:Object.fromEntries([...lanes].map(([id,lane])=>[id,LEFT+lane*LANE])),laneWidth:LANE,left:LEFT,textX,width:Math.max(320,textX+640),height:Math.max(240,historyTop+ordered.length*ROW+LEFT),ignoredEvents:g.events.length-events.length};
 }

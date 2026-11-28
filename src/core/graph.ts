@@ -119,6 +119,21 @@ export interface ActivityDay {
   ledger_events: number;
 }
 
+/**
+ * Where the client compacted a session of this project that wrote to the ledger (added without a minor bump under
+ * the consumer rule): from then on that session's agent worked from a summary of what came before.
+ */
+export interface GraphCompaction {
+  at: string;
+  client: string;
+  /** the works that session wrote to through the ledger (its tools or CLI), in this graph: the lanes the mark crosses */
+  works: string[];
+  /** "auto" (the client freed context) or "manual" (/compact); null when the log does not say */
+  trigger: "auto" | "manual" | null;
+  tokens_before: number | null;
+  tokens_after: number | null;
+}
+
 export interface GoalGraph {
   version: typeof GOAL_GRAPH_VERSION;
   minor: typeof GOAL_GRAPH_MINOR;
@@ -130,6 +145,8 @@ export interface GoalGraph {
   events: GraphEvent[];
   coverage: GraphCoverage;
   activity?: ActivityDay[];
+  /** compactions since the ledger started, oldest first; absent when none were found or they were not read */
+  compactions?: GraphCompaction[];
 }
 
 const pad = (n: number, width = 2) => String(Math.abs(Math.trunc(n))).padStart(width, "0");

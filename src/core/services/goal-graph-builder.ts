@@ -8,6 +8,9 @@ import { Briefs } from "../briefs.ts";
 import { readCommits, type CommitRead } from "../activity.ts";
 import { WRITE_LIMITS } from "../fields.ts";
 import type { FreshnessPolicy } from "../freshness.ts";
+import type { ScopeSource } from "../clock.ts";
+import type { Compaction } from "../logs/session-log.ts";
+import type { SessionLogs } from "../logs/session-logs.ts";
 import {
   activityByDay,
   isStoredTime,
@@ -18,6 +21,7 @@ import {
   workEvents,
   type ActivityDay,
   type GoalGraph,
+  type GraphCompaction,
   type GraphCoverage,
   type GraphDecision,
   type GraphEvent,
@@ -28,7 +32,7 @@ import type { SnapshotReader } from "../store/record-store.ts";
 import { safeQuote, truncate } from "../text.ts";
 
 /** Size limits (the newest are kept; coverage.truncated counts the rest) and the activity window. */
-export const GRAPH_LIMITS = { works: 500, decisions: 2000, events: 5000, activityDays: 30 };
+export const GRAPH_LIMITS = { works: 500, decisions: 2000, events: 5000, activityDays: 30, compactions: 200 };
 
 export interface GoalGraphOptions {
   limits?: Partial<typeof GRAPH_LIMITS>;
@@ -36,6 +40,8 @@ export interface GoalGraphOptions {
   activity?: boolean;
   /** git executable; tests point it at a missing one */
   gitBin?: string;
+  /** false skips reading the session logs for compactions */
+  compactions?: boolean;
 }
 
 /** Commits since a time, for the activity strip. */
@@ -55,19 +61,42 @@ export class GitCommits implements CommitSource {
   }
 }
 
+/** Where this project's sessions were compacted since a time, with what each session wrote (any order). */
+export interface CompactionSource {
+  read(since: Date): Promise<Compaction[]>;
+}
+
+/** From the session logs; with human_session_paths set, only the person's own sessions (not agents it started). */
+export class LogCompactions implements CompactionSource {
+  readonly #logs: SessionLogs;
+  readonly #scopes: ScopeSource;
+
+  constructor(logs: SessionLogs, scopes: ScopeSource) {
+    this.#logs = logs;
+    this.#scopes = scopes;
+  }
+
+  read(since: Date): Promise<Compaction[]> {
+    const scope = this.#scopes.scope();
+    return this.#logs.compactions(scope, { since, humanOnly: scope.human !== null });
+  }
+}
+
 export class GoalGraphBuilder {
   readonly #store: SnapshotReader & { readonly root: string };
   readonly #provenance: ProvenanceJudge;
   readonly #freshness: FreshnessPolicy;
   readonly #clock: Clock;
   readonly #commits: CommitSource;
+  readonly #compactions: CompactionSource;
 
-  constructor(store: SnapshotReader & { readonly root: string }, provenance: ProvenanceJudge, freshness: FreshnessPolicy, clock: Clock, commits: CommitSource) {
+  constructor(store: SnapshotReader & { readonly root: string }, provenance: ProvenanceJudge, freshness: FreshnessPolicy, clock: Clock, commits: CommitSource, compactions: CompactionSource) {
     this.#store = store;
     this.#provenance = provenance;
     this.#freshness = freshness;
     this.#clock = clock;
     this.#commits = commits;
+    this.#compactions = compactions;
   }
 
   async build(opts: GoalGraphOptions = {}): Promise<GoalGraph> {
@@ -156,7 +185,10 @@ export class GoalGraphBuilder {
       });
     }
 
-    const generatedAt = localIso(this.#clock.now());
+    // one moment for the whole graph: generated_at, the activity window and the compaction cutoff agree
+    const now = this.#clock.now();
+    const nowMs = now.getTime();
+    const generatedAt = localIso(now);
     const coverage: GraphCoverage = {
       generated_at: generatedAt,
       last_record_at: Number.isFinite(lastRecord) ? localIso(new Date(lastRecord)) : null,
@@ -166,13 +198,25 @@ export class GoalGraphBuilder {
       entries_skipped: entriesSkipped,
       truncated: { works: allWorks.length - works.length, decisions: allDecisions.length - decisions.length, events: events.length - keptEvents.length },
     };
+    // git and the session logs are read side by side; neither can fail the graph
+    const since = new Date(nowMs - limits.activityDays * 86_400_000);
+    const [read, compacted] = await Promise.all([
+      opts.activity !== false ? this.#commits.read(since, opts.gitBin).catch(() => ({ status: "unavailable" as const, reason: "git_failed" as const })) : null,
+      // compactions while the ledger has existed: before it there is nothing on the map to mark
+      opts.compactions !== false && Number.isFinite(firstRecord) ? this.#compactions.read(new Date(firstRecord)).catch(() => []) : [],
+    ]);
     let activity: ActivityDay[] | undefined;
-    if (opts.activity !== false) {
-      const since = new Date(this.#clock.now().getTime() - limits.activityDays * 86_400_000);
-      const read = await this.#commits.read(since, opts.gitBin).catch(() => ({ status: "unavailable" as const, reason: "git_failed" as const }));
-      if (read.status === "ok") activity = activityByDay(read.commits, events, since);
-      else coverage.activity_unavailable = read.reason;
+    if (read?.status === "ok") activity = activityByDay(read.commits, events, since);
+    else if (read) coverage.activity_unavailable = read.reason;
+    // a mark belongs on the lanes of what its session wrote; a session that wrote nothing here has no lane to mark
+    const compactions: GraphCompaction[] = [];
+    for (const c of [...compacted].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))) {
+      const ms = Date.parse(c.at);
+      if (!(ms >= firstRecord && ms <= nowMs)) continue;
+      const touched = new Set([...c.wrote.works, ...c.wrote.decisions.map((d) => snap.decisions.get(d)?.work ?? "")].filter((w) => kept.has(w)));
+      if (touched.size) compactions.push({ at: localIso(c.at), client: c.client, works: [...touched].sort(), trigger: c.trigger, tokens_before: c.tokens_before, tokens_after: c.tokens_after });
     }
+    compactions.splice(0, Math.max(0, compactions.length - limits.compactions));
 
     return {
       version: GOAL_GRAPH_VERSION,
@@ -206,6 +250,7 @@ export class GoalGraphBuilder {
       events: keptEvents.map(({ ms: _ms, ...e }) => e),
       coverage,
       ...(activity ? { activity } : {}),
+      ...(compactions.length ? { compactions } : {}),
     };
   }
 }

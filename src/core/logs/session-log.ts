@@ -19,6 +19,7 @@ import type { Readable, Transform } from "node:stream";
 import * as zlib from "node:zlib";
 import { projectScope, type ProjectScope } from "../scope.ts";
 import { normalizeForMatch } from "../text.ts";
+import type { Wrote } from "./ledger-writes.ts";
 
 export type LogClient = "claude-code" | "codex";
 export const LOG_CLIENTS: readonly LogClient[] = ["claude-code", "codex"];
@@ -65,6 +66,26 @@ export interface ListOptions {
   humanOnly?: boolean;
 }
 
+/** A point where the client compacted a session's context: what the agent knew before it is now a summary. */
+export interface Compaction {
+  client: LogClient;
+  session: string;
+  at: string;
+  /** "auto": the client did it to free context; "manual": someone asked (/compact); null when the log does not say */
+  trigger: "auto" | "manual" | null;
+  tokens_before: number | null;
+  tokens_after: number | null;
+  /** what the compacted session wrote through the ledger (its tools or CLI): the works whose lanes the mark crosses */
+  wrote: Wrote;
+}
+
+export interface CompactionOptions {
+  /** only sessions changed since then */
+  since?: Date;
+  /** only sessions the scope counts as a person's (human_session_paths) */
+  humanOnly?: boolean;
+}
+
 /** Session files a listing left out, by why. */
 export interface Skipped {
   unknownFormat: number;
@@ -82,6 +103,8 @@ export abstract class SessionLogSource {
   protected abstract lookup(scope: ProjectScope, session: string, message: string): Promise<Lookup>;
   /** This project's user messages in any order, or null when the client has no log folder. */
   protected abstract collect(scope: ProjectScope, opts: ListOptions): Promise<{ messages: LogMessage[]; skipped: Skipped } | null>;
+  /** This project's compactions in any order, or null when the client has no log folder. */
+  protected abstract gatherCompactions(scope: ProjectScope, opts: CompactionOptions): Promise<Compaction[] | null>;
 
   /** Find one message, but only in a session of this project (a path alone means the repository there). */
   async find(scope: ProjectScope | string, session: string, message: string): Promise<Lookup> {
@@ -109,7 +132,22 @@ export abstract class SessionLogSource {
     }
   }
 
+  /** Where sessions of this project were compacted, oldest first; empty when the logs cannot be read. */
+  async compactions(scope: ProjectScope | string, opts: CompactionOptions = {}): Promise<Compaction[]> {
+    try {
+      const found = (await this.gatherCompactions(SessionLogSource.scopeOf(scope), opts)) ?? [];
+      return found.filter((c) => Number.isFinite(Date.parse(c.at))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    } catch {
+      return []; // a map without compaction marks, never a map that fails
+    }
+  }
+
   // ── what every format reader needs ──
+
+  /** A count a log states: a non-negative integer, else null. */
+  protected tokenCount(v: unknown): number | null {
+    return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null;
+  }
 
   private static scopeOf(s: ProjectScope | string): ProjectScope {
     return typeof s === "string" ? projectScope(s) : s;
@@ -139,9 +177,9 @@ export abstract class SessionLogSource {
 
   /**
    * Each line of a JSONL file (plain, or zstd-compressed when the name ends in .zst), numbered from 1; null for a
-   * line that is not a JSON object (a torn tail, garbage).
+   * line that is not a JSON object (a torn tail, garbage). `keep` skips lines without parsing them.
    */
-  protected async *jsonLines(path: string): AsyncGenerator<{ n: number; obj: Record<string, unknown> | null }> {
+  protected async *jsonLines(path: string, keep?: (line: string) => boolean): AsyncGenerator<{ n: number; obj: Record<string, unknown> | null }> {
     const file = createReadStream(path);
     const unzip = path.endsWith(".zst") ? (zlib as unknown as { createZstdDecompress(): Transform }).createZstdDecompress() : null;
     // readline's iterator throws its input's error; pipe() does not pass the file's error on to the decompressor,
@@ -155,6 +193,7 @@ export abstract class SessionLogSource {
       for await (const line of rl) {
         n++;
         if (line.trim() === "") continue;
+        if (keep && !keep(line)) continue; // a cheap text test before parsing, for scans that want a few lines
         let obj: Record<string, unknown> | null = null;
         try {
           const parsed: unknown = JSON.parse(line);

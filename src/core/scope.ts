@@ -40,6 +40,8 @@ export interface ProjectScope {
   /** set when a config file cannot be used; then no log message counts as the user's */
   readonly problem: string | undefined;
   contains(cwd: string): boolean;
+  /** the repository itself (a worktree included), not a configured extra folder: where its own ledger is */
+  inRepository(cwd: string): boolean;
   isHuman(cwd: string): boolean;
 }
 
@@ -230,6 +232,14 @@ export function projectScope(root: string, opts: ScopeOptions = {}): ProjectScop
   const roots = [...new Set([resolve(root), ...(common ? linkedWorktrees(common) : []), ...configured])];
   const human = config.human_session_paths;
   const commonOf = new Map<string, string | null>();
+  const inRepository = (cwd: string): boolean => {
+    if (!cwd) return false;
+    if (!common) return within(cwd, root); // the root is not a git repository (an explicit root setting)
+    // also for a folder that no longer exists: the nearest existing ancestor decides
+    let c = commonOf.get(cwd);
+    if (c === undefined) commonOf.set(cwd, (c = gitCommonDir(cwd)));
+    return c === common;
+  };
   return {
     root,
     roots,
@@ -237,13 +247,9 @@ export function projectScope(root: string, opts: ScopeOptions = {}): ProjectScop
     problem,
     contains(cwd: string): boolean {
       if (!cwd) return false;
-      if (added.some((r) => within(cwd, r))) return true;
-      if (!common) return within(cwd, root); // the root is not a git repository (an explicit root setting)
-      // also for a folder that no longer exists: the nearest existing ancestor decides
-      let c = commonOf.get(cwd);
-      if (c === undefined) commonOf.set(cwd, (c = gitCommonDir(cwd)));
-      return c === common;
+      return added.some((r) => within(cwd, r)) || inRepository(cwd);
     },
+    inRepository,
     isHuman(cwd: string): boolean {
       return human === null || human.some((h) => within(cwd, h));
     },

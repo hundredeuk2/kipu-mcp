@@ -113,15 +113,16 @@ export class ResumeCommand extends LedgerCommand {
 export class GraphCommand extends LedgerCommand {
   readonly name = "graph";
   readonly usage = [
-    "graph [--json] [--no-activity] [--purpose dev]",
+    "graph [--json] [--no-activity] [--no-compactions] [--purpose dev]",
     "              goal map: a tree, or the graph model (contract v1.1) with --json. Reads git log for",
-    "              commits per day unless --no-activity. --purpose dev keeps the run out of the usage summary.",
+    "              commits per day unless --no-activity, and session logs for compactions unless --no-compactions.",
+    "              --purpose dev keeps the run out of the usage summary.",
   ];
 
   protected async run(ledger: Ledger, args: CliArgs): Promise<CommandResult> {
     const purpose = args.one("purpose");
     if (purpose !== undefined && purpose !== "dev") throw new UsageError('graph --purpose takes only "dev"');
-    const g = await ledger.goalGraph(args.has("no-activity") ? { activity: false } : {});
+    const g = await ledger.goalGraph({ ...(args.has("no-activity") ? { activity: false } : {}), ...(args.has("no-compactions") ? { compactions: false } : {}) });
     return { tool: "goal_graph", count: g.works.length, json: g, text: renderGoalTree(g), ...(purpose ? { purpose } : {}) };
   }
 }

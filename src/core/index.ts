@@ -1,4 +1,5 @@
 export * from "../name.ts";
+export { CLI_BOOLEAN_FLAGS } from "./cli-flags.ts";
 export { clientLabel, findRepoRoot, NO_REPO_MESSAGE, renderResume, resolveRoot, type ResumeResult } from "./context.ts";
 export { ACTIVITY_UNAVAILABLE, type ActivityUnavailable } from "./activity.ts";
 export {
@@ -10,6 +11,7 @@ export {
   type ActivityDay,
   type EventKind,
   type GoalGraph,
+  type GraphCompaction,
   type GraphCoverage,
   type GraphDecision,
   type GraphEvent,
@@ -26,7 +28,7 @@ export { ClosedStillWaiting, ClosedWithOldNext, FreshnessPolicy, FreshnessRule, 
 export { DecisionCodec, RecordCodec, RecordError, WorkCodec } from "./store/codecs.ts";
 export { MarkdownRecordStore } from "./store/markdown-store.ts";
 export type { DecisionReader, DecisionWriter, RecordStore, SnapshotReader, Stored, StoreHousekeeping, WorkReader, WorkWriter } from "./store/record-store.ts";
-export { GitCommits, type CommitSource } from "./services/goal-graph-builder.ts";
+export { GitCommits, LogCompactions, type CommitSource, type CompactionSource } from "./services/goal-graph-builder.ts";
 export { GitWorkCommits, SessionReview, type SessionReviewInput, type SessionReviewResult, type WorkCommitSource } from "./services/session-review.ts";
 export {
   GRAPH_LIMITS,
@@ -45,7 +47,7 @@ export {
   type SupersedeInput,
   type WriteOptions,
 } from "./ledger.ts";
-export { logEnvFrom, LOG_CLIENTS, SessionLogSource, type Listing, type ListOptions, type LogClient, type LogEnv, type LogMessage, type Lookup } from "./logs/session-log.ts";
+export { logEnvFrom, LOG_CLIENTS, SessionLogSource, type Compaction, type CompactionOptions, type Listing, type ListOptions, type LogClient, type LogEnv, type LogMessage, type Lookup } from "./logs/session-log.ts";
 export { ClaudeCodeLogs } from "./logs/claude-code.ts";
 export { CodexLogs } from "./logs/codex.ts";
 export { SessionLogs } from "./logs/session-logs.ts";

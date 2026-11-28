@@ -6,10 +6,11 @@
 //   a session started by another agent (`session_meta.payload.source` such as {"subagent": …}) holds that agent's
 //   prompt in its user messages, never the person's words: they are read as "other"
 
-import { readdir } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { ProjectScope } from "../scope.ts";
-import { SessionLogSource, type ListOptions, type LogMessage, type Lookup, type Skipped } from "./session-log.ts";
+import { LedgerWrites, type Wrote } from "./ledger-writes.ts";
+import { SessionLogSource, type Compaction, type CompactionOptions, type ListOptions, type LogMessage, type Lookup, type Skipped } from "./session-log.ts";
 
 const INJECTED = /^\s*(<environment_context>|<user_instructions>|<permissions|<user_shell_command>|<turn_aborted>|# AGENTS\.md instructions)/;
 const TYPES = new Set(["session_meta", "response_item", "event_msg", "turn_context", "compacted"]);
@@ -27,10 +28,12 @@ interface Meta {
 export class CodexLogs extends SessionLogSource {
   readonly client = "codex" as const;
   readonly #dir: string;
+  readonly #writes: LedgerWrites;
 
-  constructor(codexDir: string) {
+  constructor(codexDir: string, writes: LedgerWrites = new LedgerWrites()) {
     super();
     this.#dir = codexDir;
+    this.#writes = writes;
   }
 
   protected async lookup(scope: ProjectScope, session: string, message: string): Promise<Lookup> {
@@ -93,6 +96,54 @@ export class CodexLogs extends SessionLogSource {
       }
     }
     return { messages: out, skipped };
+  }
+
+  /**
+   * `compacted` lines (one per compaction; the same moment also has an event_msg ContextCompaction, not read twice), in a
+   * person's sessions, with what the session wrote to this repository's ledger: completed ledger MCP calls (also those a
+   * code-mode script made, which Codex records as McpToolCall items) and CLI commands that exited 0.
+   */
+  protected async gatherCompactions(scope: ProjectScope, opts: CompactionOptions): Promise<Compaction[] | null> {
+    const files = await this.rollouts();
+    if (files === null) return null;
+    const out: Compaction[] = [];
+    // every rollout changed since then, however many others exist: a cap here would drop an old session's new marks
+    for (const file of files) {
+      try {
+        if (opts.since && (await stat(file)).mtimeMs < opts.since.getTime()) continue;
+        const meta = await this.meta(file);
+        if (meta === null || meta === "needs_zstd" || meta === "unknown" || !meta.cwd) continue;
+        if (!scope.contains(meta.cwd) || !meta.person || (opts.humanOnly && !scope.isHuman(meta.cwd))) continue;
+        const session = meta.id || CodexLogs.stem(file).slice(-36);
+        const wrote: Wrote = { works: [], decisions: [] };
+        const marks: Compaction[] = [];
+        const keep = (line: string) => /"type": ?"compacted"/.test(line) || ((line.includes('"McpToolCall"') || line.includes('"CommandExecution"')) && this.#writes.mayHold(line));
+        for await (const { obj } of this.jsonLines(file, keep)) {
+          if (!obj) continue;
+          if (this.str(obj.type) === "compacted") {
+            marks.push({ client: this.client, session, at: this.str(obj.timestamp), trigger: null, tokens_before: null, tokens_after: null, wrote });
+            continue;
+          }
+          const payload = this.rec(obj.payload);
+          const item = this.str(obj.type) === "event_msg" && this.str(payload?.type) === "item_completed" ? this.rec(payload?.item) : undefined;
+          if (!item || this.str(item.status) !== "completed") continue;
+          if (this.str(item.type) === "McpToolCall") {
+            const result = this.rec(item.result);
+            if (item.error || result?.isError === true) continue; // the tool refused: nothing was written
+            this.#writes.tool(this.str(item.tool), this.rec(item.arguments), this.blocksText(result?.content, ["text"]).text, wrote);
+          } else if (this.str(item.type) === "CommandExecution" && item.exit_code === 0) {
+            // a shell command runs as [shell, "-c" | "-lc", script]; the script is what to read
+            const argv = Array.isArray(item.command) ? item.command.map((w) => this.str(w)) : [this.str(item.command)];
+            const script = argv.length >= 3 && /^-l?c$/.test(argv[argv.length - 2]!) ? argv[argv.length - 1]! : argv.join(" ");
+            this.#writes.shell(script, this.str(item.cwd) || meta.cwd, scope.inRepository, this.str(item.aggregated_output), wrote);
+          }
+        }
+        out.push(...marks);
+      } catch {
+        // one unreadable rollout leaves out its marks, not the others
+      }
+    }
+    return out;
   }
 
   private classify(obj: Record<string, unknown>, session: string, n: number, meta: Meta): LogMessage | null {
