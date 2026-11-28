@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { fitCells, visibleRows, wrapRows } from '../hooks/register.tsx'
+import { cellsOf, fitCells, fitRow, visibleRows, wrapRows } from '../hooks/register.tsx'
 import shop from './shop.ts'
 
 // A synthetic project (shop: product → cart, search) as `kipu map --format rows` prints it; no real ledger is read.
@@ -174,9 +174,8 @@ test('a row keeps to one line: text is cut to the cells left, with …', async (
   expect(fitCells('가나다', 6)).toBe('가나다')
 })
 
-test("a lane whose head row is on another page is named on its topmost row here, pointing up", async ($, on) => {
-  const map = structuredClone(shop)
-  for (const r of map.rows) if (r.node?.work === 'product') r.node.head = false // product's head is off this page
+test("a lane whose head is on a newer page is named on its topmost row here with ↑; one with no head row listed, without", async ($, on) => {
+  let map = structuredClone(shop)
   on('command.register', () => ({ value: { command: 'goal-map' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('clock.every', () => ({ value: undefined }))
@@ -186,8 +185,71 @@ test("a lane whose head row is on another page is named on its topmost row here,
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
   await $.command.run({ command: 'goal-map' })
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /^ product ↑$/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^ cart $/ })).toBeTruthy() // a head on this page keeps its own chip
+  // a short pane: the map pages, and product's head is on the first page
+  const short = { ...PANE, props: { ...PANE.props, scroll: { offset: 0, bodyRows: 8 } } }
+  let ui = await $.ui.mount({ ...short, surface: 'terminal' })
+  let found = false
+  for (let page = 0; page < 10 && !found; page++) {
+    found = !!(await ui.find({ type: 'Text', text: /^ product ↑$/ }))
+    if (!found && (await ui.find({ type: 'Button', key: 'older' }))) await ui.press({ key: 'older' })
+  }
+  expect(found).toBe(true)
   await ui.unmount()
+  // no head row for product at all (as when nothing lists it): its name is carried without an arrow
+  map = structuredClone(shop)
+  for (const r of map.rows) if (r.node?.work === 'product') r.node.head = false
+  await $.command.run({ command: 'goal-map' })
+  ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /^ product $/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /product ↑/ })).toBeFalsy()
+  await ui.unmount()
+})
+
+test('a work and a decision sharing an id are two rows: Enter on the other one opens it, and only the pressed point is marked', async ($, on) => {
+  const runs: string[][] = []
+  const map = structuredClone(shop)
+  map.rows[0]!.node!.ref = 'x'
+  map.rows[0]!.node!.refKind = 'work'
+  const decisionRow = map.rows.findIndex((r, i) => i > 0 && r.node)
+  map.rows[decisionRow]!.node!.ref = 'x'
+  map.rows[decisionRow]!.node!.refKind = 'decision'
+  on('command.register', () => ({ value: { command: 'goal-map' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('clock.every', () => ({ value: undefined }))
+  on('clock.now', () => ({ value: 0 }))
+  on('session.cwd', () => ({ value: '/work/shop' }))
+  on('process.run', (_, e) => {
+    runs.push([...e.argv])
+    const ok = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
+    if (e.argv[1] === '--help') return ok('kipu')
+    if (e.argv[1] === 'show') return ok(`x · ${e.argv[4]}`)
+    return ok(JSON.stringify(map))
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'goal-map' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'row:0' })
+  await ui.press({ key: `row:${decisionRow}` })
+  expect(runs).toContainEqual(['kipu', 'show', 'x', '--kind', 'work'])
+  expect(runs).toContainEqual(['kipu', 'show', 'x', '--kind', 'decision'])
+  expect(await ui.find({ type: 'Text', text: /^x · decision$/ })).toBeTruthy()
+  expect((await ui.findAll({ type: 'Text', text: /^▸ $/ })).length).toBe(1)
+  await ui.unmount()
+})
+
+test('a whole row stays within the pane: narrow panes and the longest work names', async () => {
+  const at = '2026-11-28T01:00:00.000+09:00'
+  const node = (work: string) => ({ work, kind: 'decision_recorded', label: 'Decision recorded', title: '아주 긴 결정 제목이 여기에 들어갑니다 '.repeat(5), at, lane: 0, glyph: '●', head: true, waiting: '결정 필요' })
+  const row = (lanes: number, work: string) => ({ kind: 'node' as const, cells: Array.from({ length: lanes * 2 }, () => ({ text: '│', lane: 0 })), node: node(work) })
+  const width = (r: ReturnType<typeof row>, columns: number, open: boolean, name: string) => {
+    const p = fitRow(r, columns, open, name)
+    return r.cells.length + cellsOf(p.mark + p.time + p.chip + p.waiting + p.text)
+  }
+  for (const columns of [20, 30, 40, 80]) {
+    for (const lanes of [1, 3, 6]) {
+      for (const name of [' cart ', ` ${'w'.repeat(64)} `, ' 한글작업이름 ↑']) expect(width(row(lanes, 'w'), columns, true, name)).toBeLessThanOrEqual(Math.max(columns - 1, lanes * 2))
+    }
+  }
+  expect(fitCells('abc', 0)).toBe('')
 })

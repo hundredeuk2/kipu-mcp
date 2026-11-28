@@ -22,7 +22,7 @@ const PALETTE = ['#4c8dff', '#e0529c', '#3fb950', '#f0883e', '#a371f7', '#2bb5b5
 const view = atom({ plugin: 'ledger-map', key: 'view' } as const, { status: 'none', reason: 'Reading the ledger…' } as MapView, { shape: 'view-2' })
 const folded = atom({ plugin: 'ledger-map', key: 'folded' } as const, true)
 const offset = atom({ plugin: 'ledger-map', key: 'offset' } as const, 0)
-const detail = atom({ plugin: 'ledger-map', key: 'detail' } as const, { status: 'closed' } as Detail, { shape: 'detail-2' })
+const detail = atom({ plugin: 'ledger-map', key: 'detail' } as const, { status: 'closed' } as Detail, { shape: 'detail-4' })
 /** the first line of the opened record shown, paged with n/p */
 const detailStart = atom({ plugin: 'ledger-map', key: 'detailStart' } as const, 0)
 
@@ -82,6 +82,7 @@ export function wrapRows(lines: string[], width: number): string[] {
 
 /** Text cut to at most `max` terminal cells, ending in … when cut. */
 export function fitCells(text: string, max: number): string {
+  if (max <= 0) return ''
   let used = 0
   let out = ''
   for (const ch of text) {
@@ -96,6 +97,27 @@ export function fitCells(text: string, max: number): string {
     used += w
   }
   return out
+}
+
+export const cellsOf = (text: string) => [...text].reduce((n, c) => n + cellWidth(c), 0)
+
+/**
+ * The parts of one map row after the graph, each budgeted against the pane's width in order of what matters: the
+ * open mark, the time, the work's name, the waiting mark, then the text. Together with the graph cells they never
+ * exceed `columns - 1`, so a row is one terminal line.
+ */
+export function fitRow(row: MapRow, columns: number, isOpen: boolean, name: string) {
+  let left = columns - 1 - row.cells.length
+  const mark = isOpen && left >= 2 ? '▸ ' : ''
+  left -= cellsOf(mark)
+  const time = row.node && left >= 13 + 4 ? ` ${shortTime(row.node.at)} ` : ''
+  left -= cellsOf(time)
+  const chip = fitCells(name, Math.max(0, left))
+  left -= cellsOf(chip)
+  const waiting = row.node?.waiting && left >= 3 ? ' ? ' : ''
+  left -= cellsOf(waiting)
+  const text = row.node && left > 1 ? ` ${fitCells(`${row.node.label} · ${row.node.title}`, left - 1)}` : ''
+  return { mark, time, chip, waiting, text }
 }
 
 /** Consecutive cells of one colour as one run, so a row is a handful of texts, not one per cell. */
@@ -150,10 +172,10 @@ function closeDetail($: EngineInterface) {
 }
 
 /** Open one record above the map: what `kipu show <ref>` prints, or why it could not be read. The last row opened wins. */
-async function openDetail($: EngineInterface, ref: string, kind: 'decision' | 'work' | undefined, lane: number | null) {
-  // Enter on the row that is open puts it away: back to the map alone
+async function openDetail($: EngineInterface, ref: string, kind: 'decision' | 'work' | undefined, lane: number | null, point: string) {
+  // Enter on the row that is open puts it away: back to the map alone; another row of the same record only moves the mark
   const now = await read($, detail)
-  if (now.status === 'open' && now.ref === ref) return closeDetail($)
+  if (now.status === 'open' && now.ref === ref && now.kind === kind) return now.point === point ? closeDetail($) : update($, detail, d => ({ ...d, point }))
   const seq = ++detailSeq
   try {
     const cwd = await $.session.cwd()
@@ -163,9 +185,9 @@ async function openDetail($: EngineInterface, ref: string, kind: 'decision' | 'w
     const out = ran.exitCode === 0 ? ran.stdout : ran.stderr || `exit ${ran.exitCode}`
     if (seq !== detailSeq) return
     await update($, detailStart, () => 0)
-    await update($, detail, () => ({ status: 'open', ref, lane, lines: out.trimEnd().split('\n') }))
+    await update($, detail, () => ({ status: 'open', ref, kind, lane, point, lines: out.trimEnd().split('\n') }))
   } catch (error) {
-    if (seq === detailSeq) await update($, detail, () => ({ status: 'open', ref, lane, lines: [`Could not open ${ref}: ${String(error).slice(0, 200)}`] }))
+    if (seq === detailSeq) await update($, detail, () => ({ status: 'open', ref, kind, lane, point, lines: [`Could not open ${ref}: ${String(error).slice(0, 200)}`] }))
   }
 }
 
@@ -255,9 +277,11 @@ export const register: Register = on => {
     // every lane on this page is named: a work whose own head row is on another page gets its name on its topmost
     // row here, so a page that starts below a head still says whose line it is
     const namedHere = new Set(shown.flatMap(r => (r.node?.head && r.node.work ? [r.node.work] : [])))
+    // a head another page shows is pointed to (↑); one folding hides has no page to point to
+    const headListed = new Set(rows.flatMap(r => (r.node?.head && r.node.work ? [r.node.work] : [])))
     const nameAt = new Set<number>()
     shown.forEach((r, i) => {
-      const w = r.node?.work
+      const w = r.node?.kind === 'ledger_start' ? null : r.node?.work // the origin marker names the repository, not a work
       if (w && !namedHere.has(w)) {
         namedHere.add(w)
         nameAt.add(i)
@@ -277,7 +301,7 @@ export const register: Register = on => {
           <Box flexDirection="column" borderStyle="round" borderColor={laneColor(opened.lane)} paddingX={1} marginBottom={1}>
             <Box>
               <Button key="close" hotkey="x" plain label="close" onPress={() => closeDetail($)} />
-              <Text dimColor>{'  (Enter on the row again closes it)'}</Text>
+              {paneColumns >= 72 && <Text dimColor>{'  (Enter on the row again closes it)'}</Text>}
               {all.length > window && <Text dimColor>{`  lines ${from + 1}–${from + lines.length} of ${all.length} `}</Text>}
               {from > 0 && <Button key="detail-prev" hotkey="p" plain label="prev" onPress={() => update($, detailStart, s => Math.max(0, s - window))} />}
               {from + window < all.length && <Button key="detail-next" hotkey="n" plain label="next" onPress={() => update($, detailStart, s => s + window)} />}
@@ -308,33 +332,35 @@ export const register: Register = on => {
         {shown.map((row, i) => {
           const ref = row.node?.ref
           // the row whose record is open is marked, so the box above says which point it is
-          const isOpen = !!ref && opened.status === 'open' && opened.ref === ref
+          // the exact point pressed: a work's record is behind several of its rows
+          const point = row.node ? `${row.node.kind}@${row.node.at ?? ''}` : ''
+          const isOpen = !!ref && opened.status === 'open' && opened.ref === ref && opened.kind === row.node?.refKind && opened.point === point
           const isHead = !!(row.node?.head && row.node.work)
           // a name carried down from a head on a newer page points up to it
-          const chip = row.node?.work && (isHead || nameAt.has(i)) ? (isHead ? ` ${row.node.work} ` : ` ${row.node.work} ↑`) : ''
-          // a row is one terminal line: its text is cut to what is left of the pane's width, never wrapped under the graph
-          const used = (isOpen ? 2 : 0) + row.cells.length + (row.node ? 13 : 0) + [...chip].reduce((n, c) => n + cellWidth(c), 0) + (row.node?.waiting ? 3 : 0) + 1
-          const text = row.node ? fitCells(`${row.node.label} · ${row.node.title}`, Math.max(8, paneColumns - used - 1)) : ''
+          const carried = row.node?.work ? (headListed.has(row.node.work) ? ` ${row.node.work} ↑` : ` ${row.node.work} `) : ''
+          const fullChip = row.node?.work && (isHead || nameAt.has(i)) ? (isHead ? ` ${row.node.work} ` : carried) : ''
+          // one terminal line, never wrapped under the graph; the open mark goes after the graph, so the lanes never shift
+          const { mark, time, chip, waiting, text } = fitRow(row, paneColumns, isOpen, fullChip)
           const line = (
             <Text wrap="truncate-end">
               {runs(row.cells).map(run => (
                 <Text color={laneColor(run.lane)}>{run.text}</Text>
               ))}
-              {row.node && <Text dimColor> {shortTime(row.node.at)} </Text>}
+              {mark && <Text weight="bold">{mark}</Text>}
+              {time && <Text dimColor>{time}</Text>}
               {chip && (
                 <Text color={laneColor(row.node!.lane)} inverse={isHead} dimColor={!isHead}>
                   {chip}
                 </Text>
               )}
-              {row.node?.waiting && <Text weight="bold"> ? </Text>}
-              {row.node && <Text dimColor={row.node.kind === 'next_changed'}> {text}</Text>}
+              {waiting && <Text weight="bold">{waiting}</Text>}
+              {text && <Text dimColor={row.node?.kind === 'next_changed'}>{text}</Text>}
             </Text>
           )
           return (
             <Box key={`r${start + i}`}>
               {ref ? (
-                <Button key={`row:${start + i}`} plain onPress={() => openDetail($, ref, row.node?.refKind, row.node?.lane ?? null)}>
-                  {isOpen ? <Text weight="bold">▸ </Text> : null}
+                <Button key={`row:${start + i}`} plain onPress={() => openDetail($, ref, row.node?.refKind, row.node?.lane ?? null, point)}>
                   {line}
                 </Button>
               ) : (
