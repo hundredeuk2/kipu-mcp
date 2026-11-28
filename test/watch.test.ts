@@ -71,6 +71,11 @@ class FakeTerminal implements Terminal {
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
+/** wait until the condition holds (up to 3 s): the full suite runs many at once, and fixed waits are not enough */
+async function until(ok: () => boolean) {
+  for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 30));
+  return ok();
+}
 
 async function watching(cols = 80, height = 30) {
   const p = await project();
@@ -127,18 +132,15 @@ describe("watch: on a terminal", () => {
       await settle();
     }
     term.press("\r");
-    await settle();
-    expect(term.screen.join("\n")).toContain(`${decision} · decision current`);
+    expect(await until(() => term.screen.join("\n").includes(`${decision} · decision current`))).toBe(true);
     expect(term.screen.some((l) => l.startsWith("╭─ x close"))).toBe(true);
     expect(term.screen.some((l) => l.includes("▸ "))).toBe(true);
     term.press("\r");
-    await settle();
-    expect(term.screen.join("\n")).not.toContain("x close");
+    expect(await until(() => !term.screen.join("\n").includes("x close"))).toBe(true);
     term.press("\r");
-    await settle();
+    expect(await until(() => term.screen.join("\n").includes("x close"))).toBe(true);
     term.press("x");
-    await settle();
-    expect(term.screen.join("\n")).not.toContain("x close");
+    expect(await until(() => !term.screen.join("\n").includes("x close"))).toBe(true);
     term.press("q");
     await running;
     expect(term.stopped).toBe(true);
@@ -300,9 +302,8 @@ describe("watch: bounds, keys and timing", () => {
       await settle();
     }
     term.press("\r");
-    await settle();
+    expect(await until(() => term.screen.join("\n").includes("x close"))).toBe(true);
     expect(shows).toBe(1);
-    expect(term.screen.join("\n")).toContain("x close");
     for (let i = 0; i < 10; i++) term.press("n");
     await settle();
     const last = term.screen.find((l) => l.includes("lines "))!;
@@ -317,9 +318,7 @@ describe("watch: bounds, keys and timing", () => {
     expect(shows).toBe(1);
     expect(term.screen.join("\n")).toContain("x close");
     term.press("\x1b"); // Esc alone: after a moment with nothing following, it closes
-    await settle();
-    await settle();
-    expect(term.screen.join("\n")).not.toContain("x close");
+    expect(await until(() => !term.screen.join("\n").includes("x close"))).toBe(true);
     const before = term.screen[0];
     term.press("\x1b[6~");
     await settle();
@@ -354,8 +353,7 @@ describe("watch: bounds, keys and timing", () => {
   it("an arrow cut right after Esc moves the selection and leaves the record open", async () => {
     const { term, running } = await watching();
     term.press("\r");
-    await settle();
-    expect(term.screen.join("\n")).toContain("x close");
+    expect(await until(() => term.screen.join("\n").includes("x close"))).toBe(true);
     term.press("\x1b");
     term.press("[B"); // the rest of the arrow, before the Esc wait ends
     await settle();
