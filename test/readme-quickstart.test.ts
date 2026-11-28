@@ -1,5 +1,5 @@
-// the README quick start must work as pasted in a default zsh and in bash.
-// Runs the README's own code blocks against the built CLI, in a temporary repository with synthetic logs.
+// the CLI quick start (docs/cli.md) must work as pasted in a default zsh and in bash.
+// Runs the page's own code blocks against the built CLI, in a temporary repository with synthetic logs.
 
 import { execFile, execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -21,7 +21,7 @@ function shellPath(name: string): string | null {
 
 /** the ```sh blocks of the "Quick start" section, in order */
 async function quickStartBlocks(): Promise<string[]> {
-  const readme = await readFile(join(PKG_DIR, "README.md"), "utf8");
+  const readme = await readFile(join(PKG_DIR, "docs", "cli.md"), "utf8");
   const start = readme.indexOf("## Quick start");
   const end = readme.indexOf("\n## ", start + 1);
   const section = readme.slice(start, end);
@@ -42,7 +42,7 @@ const SHELLS: Array<[string, string[]]> = [
   ["bash", ["--noprofile", "--norc", "-e", "-c"]],
 ];
 
-describe("README quick start", () => {
+describe("CLI quick start (docs/cli.md)", () => {
   for (const [name, flags] of SHELLS) {
     const path = shellPath(name);
     it.skipIf(!path)(`runs as pasted in ${name}`, async () => {
