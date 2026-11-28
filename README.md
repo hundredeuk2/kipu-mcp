@@ -18,7 +18,7 @@ The next session, in any client, picks up where the last one stopped (`resume_co
 - Storage: `<repo>/.kipu/` — `work/<id>.md`, `decisions/<id>.md`. No database.
 - Session logs are read, never copied. Quotes are at most 200 characters, secrets masked.
 - One stdio MCP server for Claude Code, Codex and Claude Desktop; a CLI with the same operations; session-start and Stop hooks; a goal map in a browser window or a panel beside your agent.
-- Node 20 or newer. Runtime dependencies: `@modelcontextprotocol/server`, `zod`.
+- Node 20 or newer to run it (compressed Codex sessions need 22.15+). Runtime dependencies: `@modelcontextprotocol/server`, `zod`. Running the tests needs Node 22.18 or newer, because some tests start the TypeScript sources directly.
 
 > Status: early. Not yet published to npm; build it from this repository.
 
@@ -127,6 +127,8 @@ env = { KIPU_ROOT = "/absolute/path/to/your/repo" }
 ```
 
 Codex starts a stdio server in the session's folder, so one global entry serves every repository: leave out `env` unless you want to pin one repository.
+
+Codex asks before running a tool that writes (`set_work_context`, `record_decision`, `supersede_decision`); reads run without asking. `codex exec` cannot ask, so its writes fail with "MCP tool call requires approval, but approval policy is never". To let kipu's writes through without asking, add `default_tools_approval_mode = "approve"` under `[mcp_servers.kipu]` (or pass `-c 'mcp_servers.kipu.default_tools_approval_mode="approve"'` to one run). Checked with codex-cli 0.172.0.
 
 **Claude Desktop** (`claude_desktop_config.json`; Desktop has no project folder, so the root is required):
 
