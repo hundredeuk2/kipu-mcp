@@ -62,6 +62,7 @@ describe("package structure", () => {
     const server = await json("server.json");
     expect(pkg.mcpName).toBe(REGISTRY_NAME);
     expect(server.name).toBe(REGISTRY_NAME);
+    expect(server.title).toBe(PRODUCT_NAME);
     expect(server.version).toBe(VERSION);
     expect(server.packages).toEqual([{ registryType: "npm", identifier: PACKAGE_NAME, version: VERSION, transport: { type: "stdio" } }]);
     expect(server.description.length).toBeLessThanOrEqual(100); // the registry refuses longer
