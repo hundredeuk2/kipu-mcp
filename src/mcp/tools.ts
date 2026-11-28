@@ -79,6 +79,7 @@ export class SupersedeDecisionTool extends LedgerTool<typeof supersedeShape> {
 }
 
 const searchShape = {
+  id: z.string().max(64).optional(),
   query: z.string().max(200).optional(),
   path: z.string().max(300).optional(),
   work_id: z.string().max(64).optional(),
@@ -88,11 +89,16 @@ const searchShape = {
 
 export class SearchRecordsTool extends LedgerTool<typeof searchShape> {
   readonly name = "search_records";
-  readonly description = "Search work items and decisions by words, file path or work id. Current records only unless include_history.";
+  readonly description =
+    "Search work items and decisions by words, file path or work id; current records only unless include_history. Give id (a decision or work id from a result, the map or resume) to get that one record in full: a decision's reason, alternatives, files, who decided with the evidence quote, and its chain of replacements; a work's state and history.";
   readonly shape = searchShape;
   readonly readOnly = true;
 
   async run(ledger: Ledger, args: z.infer<z.ZodObject<typeof searchShape>>): Promise<ToolOutcome> {
+    if (args.id !== undefined) {
+      const record = await ledger.show(args.id);
+      return { data: record ? { found: true, record } : { found: false, message: `no decision or work ${args.id}` }, count: record ? 1 : 0 };
+    }
     const data = await ledger.search(args);
     return { data, count: data.items.length };
   }

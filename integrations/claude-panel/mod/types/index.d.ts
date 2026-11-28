@@ -12,6 +12,8 @@ export type MapNode = {
   head: boolean
   /** on an open work's head: what it waits for the person to answer */
   waiting?: string
+  /** the record behind the point, for `kipu show` (a decision's id, else its work's id) */
+  ref?: string
 }
 
 export type MapRow = { kind: 'node' | 'link'; cells: MapCell[]; node?: MapNode | null }
@@ -20,6 +22,9 @@ export type MapRow = { kind: 'node' | 'link'; cells: MapCell[]; node?: MapNode |
 export type MapWaiting = { work: string; ask: string; lane: number | null }
 
 /** What `kipu map --format rows` printed for the session's project, or why there is no map. */
+/** The record opened from a row: `kipu show <ref>` as lines, or why it could not be read. */
+export type Detail = { status: 'closed' } | { status: 'open'; ref: string; lines: string[] }
+
 export type MapView =
   | { status: 'ok'; root: string; rows: MapRow[]; waiting: MapWaiting[]; readAt: number }
   | { status: 'none'; reason: string }
@@ -30,6 +35,7 @@ declare module 'claude-code' {
       view: Shaped<MapView>
       folded: boolean
       offset: number
+      detail: Shaped<Detail>
     }
   }
 }

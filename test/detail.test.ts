@@ -1,0 +1,78 @@
+// One record in full (Ledger.show, `kipu show`, search_records with an id): what a point on the map was.
+
+import { execFile } from "node:child_process";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { describe, expect, it } from "vitest";
+import { Ledger, LedgerError } from "../src/core/index.ts";
+import { CLAUDE_SESSION, makeWorld, PKG_DIR } from "./helpers.ts";
+import { call, connect } from "./mcp-client.ts";
+
+const exec = promisify(execFile);
+const CLI = join(PKG_DIR, "src", "cli", "main.ts");
+
+async function pay() {
+  const world = await makeWorld();
+  const ledger = new Ledger(world.root, { logs: world.logs });
+  await ledger.setWorkContext({ work_id: "pay", purpose: "결제 모듈 교체", next_action: "Toss SDK 붙이기", top_level: true }, "cli");
+  const stripe = await ledger.recordDecision({ work_id: "pay", choice: "Stripe", reason: "문서가 좋다", alternatives: ["Toss"], refs: ["src/pay.ts"], decided_by: "agent" }, "cli");
+  const toss = await ledger.supersedeDecision(
+    { old_id: stripe.decision.id, choice: "Toss로 간다", reason: "수수료가 낮다", change_reason: "수수료 비교", decided_by: "user", evidence: [{ client: "claude-code", session: CLAUDE_SESSION, message: "u-1" }] },
+    "claude-code",
+  );
+  const kakao = await ledger.supersedeDecision({ old_id: toss.decision.id, choice: "KakaoPay", reason: "간편결제", change_reason: "고객 요청", decided_by: "agent" }, "cli");
+  return { world, ledger, ids: [stripe.decision.id, toss.decision.id, kakao.decision.id] };
+}
+
+describe("one record in full", () => {
+  it("a decision: reason, alternatives, files, who decided with the evidence, and its whole replacement chain", async () => {
+    const { ledger, ids } = await pay();
+    const r = await ledger.show(ids[1]!);
+    if (r?.kind !== "decision") throw new Error("expected a decision");
+    expect(r).toMatchObject({ id: ids[1], work: "pay", choice: "Toss로 간다", reason: "수수료가 낮다", change_reason: "수수료 비교", decided_by: "user", provenance: "user·log", status: "superseded" });
+    expect(r.evidence[0]).toMatchObject({ client: "claude-code", session: CLAUDE_SESSION, message: "u-1" });
+    expect(r.evidence[0]!.quote).not.toContain("sk-ant-api03"); // the stored quote stays masked
+    // oldest first, itself included, whichever link you open
+    expect(r.chain.map((c) => [c.id, c.status])).toEqual([
+      [ids[0], "superseded"],
+      [ids[1], "superseded"],
+      [ids[2], "current"],
+    ]);
+    const first = await ledger.show(ids[0]!);
+    expect(first?.kind === "decision" && first.chain.map((c) => c.id)).toEqual(ids);
+    expect(first?.kind === "decision" && [first.alternatives, first.refs]).toEqual([["Toss"], ["src/pay.ts"]]);
+  });
+
+  it("a work: state, the decisions in force, and its newest history with why", async () => {
+    const { ledger, ids } = await pay();
+    for (let i = 0; i < 22; i++) await ledger.setWorkContext({ work_id: "pay", next_action: `단계 ${i}`, reason: `진행 ${i}` }, "cli");
+    const r = await ledger.show("pay");
+    if (r?.kind !== "work") throw new Error("expected a work");
+    expect(r).toMatchObject({ id: "pay", purpose: "결제 모듈 교체", status: "active", next_action: "단계 21" });
+    expect(r.decisions.map((d) => d.id)).toEqual([ids[2]]); // only the one in force
+    expect(r.history).toHaveLength(20);
+    expect(r.history_omitted).toBeGreaterThan(0);
+    expect(r.history.at(-1)).toMatchObject({ field: "next_action", to: "단계 21", reason: "진행 21" });
+  });
+
+  it("nothing for an unknown id; a malformed id is refused", async () => {
+    const { ledger } = await pay();
+    expect(await ledger.show("nope")).toBeNull();
+    await expect(ledger.show("../etc")).rejects.toBeInstanceOf(LedgerError);
+  });
+
+  it("from the CLI as readable lines (and JSON), and over MCP through search_records with an id", async () => {
+    const { world, ids } = await pay();
+    const run = (args: string[]) => exec(process.execPath, [CLI, ...args], { cwd: world.root, env: world.env });
+    const text = (await run(["show", ids[1]!])).stdout;
+    expect(text).toContain("Toss로 간다");
+    expect(text).toMatch(/chain\s+Stripe .*→  ▸ Toss로 간다 .*→  KakaoPay/);
+    expect(JSON.parse((await run(["show", "pay", "--json"])).stdout)).toMatchObject({ kind: "work", id: "pay" });
+    await expect(run(["show", "nope"])).rejects.toThrow();
+
+    const client = await connect(world, { name: "claude-code" });
+    const found = await call(client, "search_records", { id: ids[2] });
+    expect(found.body).toMatchObject({ found: true, record: { kind: "decision", choice: "KakaoPay", status: "current" } });
+    expect((await call(client, "search_records", { id: "nope" })).body).toMatchObject({ found: false });
+  });
+});

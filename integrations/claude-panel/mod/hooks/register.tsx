@@ -1,11 +1,12 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { MapCell, MapRow, MapView, MapWaiting } from '../types'
+import type { Detail, MapCell, MapRow, MapView, MapWaiting } from '../types'
 
 // The goal map of the session's project, beside the chat. The map itself comes from the ledger's own
 // `kipu map` command (rows format): the map's layout and labels, as rows of cells. It is
-// asked again every few seconds with the last version, so an unchanged ledger costs one directory walk.
+// asked again every few seconds with the last version, so an unchanged ledger costs one directory walk. A row is a
+// button: Enter (or a click) on it opens that record in full above the map, as `kipu show` prints it.
 
 const PANE = 'ledger-map'
 const TITLE = 'Goal map'
@@ -20,6 +21,9 @@ const PALETTE = ['#4c8dff', '#e0529c', '#3fb950', '#f0883e', '#a371f7', '#2bb5b5
 const view = atom({ plugin: 'ledger-map', key: 'view' } as const, { status: 'none', reason: 'Reading the ledger…' } as MapView, { shape: 'view-2' })
 const folded = atom({ plugin: 'ledger-map', key: 'folded' } as const, true)
 const offset = atom({ plugin: 'ledger-map', key: 'offset' } as const, 0)
+const detail = atom({ plugin: 'ledger-map', key: 'detail' } as const, { status: 'closed' } as Detail, { shape: 'detail-1' })
+/** at most this many lines of an opened record, so the map keeps some room */
+const DETAIL_LINES = 14
 
 type MapAnswer =
   | { status: 'unchanged'; version: string }
@@ -88,6 +92,20 @@ async function mapCommand($: EngineInterface, cwd: string): Promise<string[] | n
 }
 let lastCwd = ''
 
+/** Open one record above the map: what `kipu show <ref>` prints, or why it could not be read. */
+async function openDetail($: EngineInterface, ref: string) {
+  try {
+    const cwd = await $.session.cwd()
+    const command = await mapCommand($, cwd)
+    if (!command) return
+    const ran = await $.process.run([...command, 'show', ref], { cwd, timeoutMs: 20_000 })
+    const out = ran.exitCode === 0 ? ran.stdout : ran.stderr || `exit ${ran.exitCode}`
+    await update($, detail, () => ({ status: 'open', ref, lines: out.trimEnd().split('\n') }))
+  } catch (error) {
+    await update($, detail, () => ({ status: 'open', ref, lines: [`Could not open ${ref}: ${String(error).slice(0, 200)}`] }))
+  }
+}
+
 let running: Promise<void> | null = null
 
 /** One read at a time; a forced refresh (`/goal-map`) waits for the read in flight, then reads again. */
@@ -150,10 +168,12 @@ export const register: Register = on => {
     if (map.status !== 'ok') return <Text dimColor>{map.reason}</Text>
 
     const isFolded = await read($, folded)
+    const opened = await read($, detail)
+    const lines = opened.status === 'open' ? opened.lines.slice(0, DETAIL_LINES) : []
     // Folded: next-action changes stay in the work's own line; the map keeps creation, decisions, state and links.
     const rows = visibleRows(map.rows, isFolded)
     // what the person has to answer stays on top, whatever page of the map is shown
-    const room = Math.max(3, (e.viewport?.rows ?? 30) - 3 - (map.waiting.length ? map.waiting.length + 1 : 0))
+    const room = Math.max(3, (e.viewport?.rows ?? 30) - 3 - (map.waiting.length ? map.waiting.length + 1 : 0) - (lines.length ? lines.length + 1 : 0))
     const start = Math.min(await read($, offset), Math.max(0, rows.length - room))
     const shown = rows.slice(start, start + room)
     const hidden = isFolded ? map.rows.filter(r => r.node?.kind === 'next_changed').length : 0
@@ -167,6 +187,19 @@ export const register: Register = on => {
           {start > 0 && <Button key="newer" hotkey="k" label="▲ newer" onPress={() => update($, offset, o => Math.max(0, o - room))} />}
           {start + room < rows.length && <Button key="older" hotkey="j" label={`▼ older (${rows.length - start - room})`} onPress={() => update($, offset, o => o + room)} />}
         </Box>
+        {opened.status === 'open' && (
+          <Box flexDirection="column">
+            <Box>
+              <Text weight="bold">{opened.ref} </Text>
+              <Button key="close" hotkey="x" label="close" onPress={() => update($, detail, () => ({ status: 'closed' }))} />
+            </Box>
+            {lines.map((line, i) => (
+              <Text key={`d${i}`} wrap="truncate-end">
+                {line}
+              </Text>
+            ))}
+          </Box>
+        )}
         {map.waiting.length > 0 && (
           <Box flexDirection="column">
             <Text weight="bold">Waiting on you</Text>
@@ -183,8 +216,8 @@ export const register: Register = on => {
         {map.rows.length === 0 && (
           <Text dimColor>No kipu records in this project yet. They appear here once an agent calls set_work_context (or you run `kipu work set`).</Text>
         )}
-        {shown.map((row, i) => (
-          <Box key={`r${start + i}`}>
+        {shown.map((row, i) => {
+          const line = (
             <Text wrap="truncate-end">
               {runs(row.cells).map(run => (
                 <Text color={laneColor(run.lane)}>{run.text}</Text>
@@ -198,8 +231,20 @@ export const register: Register = on => {
               {row.node?.waiting && <Text weight="bold"> ? </Text>}
               {row.node && <Text dimColor={row.node.kind === 'next_changed'}> {row.node.label} · {row.node.title}</Text>}
             </Text>
-          </Box>
-        ))}
+          )
+          const ref = row.node?.ref
+          return (
+            <Box key={`r${start + i}`}>
+              {ref ? (
+                <Button key={`row:${start + i}`} plain onPress={() => openDetail($, ref)}>
+                  {line}
+                </Button>
+              ) : (
+                line
+              )}
+            </Box>
+          )
+        })}
       </Box>
     )
   })

@@ -10,7 +10,8 @@ import type { GoalGraph } from './model.ts';
 
 /** One cell of the graph part of a row: a glyph and the lane whose colour it takes. */
 export interface MapCell { text:string; lane:number|null }
-export interface MapNode { work:string|null; kind:string; label:string; title:string; at:string|null; lane:number|null; glyph:string|null; head:boolean; waiting?:string }
+/** `ref`: the record behind the point, for the CLI's `show` (a decision's id, else its work's id); none on a marker row. */
+export interface MapNode { work:string|null; kind:string; label:string; title:string; at:string|null; lane:number|null; glyph:string|null; head:boolean; waiting?:string; ref?:string }
 export interface MapRow { kind:'node'|'link'; cells:MapCell[]; node?:MapNode|null }
 /** What an open work waits for the person to answer: shown above the map, not only on the work's row. */
 export interface MapWaiting { work:string; ask:string; lane:number|null }
@@ -83,7 +84,9 @@ export function textGraph(layout:Layout, graph:GoalGraph, copy:typeof viewCopy=v
     // an active or blocked work that has gone quiet (no record for days, or commits on a later day) is hollow
     const end=work?.status==='done'?'■':work?.status==='dropped'?'✕':n.current&&(work?.status==='active'||work?.status==='blocked')?(n.uncertain?'○':'◉'):'●';
     const mark=n.kind==='ledger_start'?'◆':n.kind==='work_current'?end:n.uncertain?'○':'●';
-    nodeAt.set(rowOf(n.y),{work:n.work,kind:n.kind,label:n.kind==='work_current'&&work?copy.statuses[work.status]:label,title,at:n.at,lane:laneOf(n.x),glyph:mark,head:false});
+    const event=n.eventIndex===null?undefined:graph.events[n.eventIndex];
+    const ref=n.kind==='ledger_start'?undefined:event?.kind.startsWith('decision_')&&event.ref?event.ref:n.work;
+    nodeAt.set(rowOf(n.y),{work:n.work,kind:n.kind,label:n.kind==='work_current'&&work?copy.statuses[work.status]:label,title,at:n.at,lane:laneOf(n.x),glyph:mark,head:false,...(ref?{ref}:{})});
   }
   const waiting:MapWaiting[]=[];
   for(const h of layout.heads){

@@ -36,6 +36,7 @@ An agent does the same through MCP:
 | `set_work_context` | `work set` | create/update a work item: purpose, status (`active paused blocked done dropped`), next action, `waiting_on_user`, `parent` (the goal it serves), `replaced_by`. A status change needs a reason; old values stay in `history` |
 | `record_decision` | `decide` | choice, reason, alternatives, refs (paths/commits), `decided_by`, evidence, `request_key` (a retry creates it once) |
 | `supersede_decision` | `supersede` | old decision id + new decision + why it changed; the old one stays, marked `superseded` |
+| `search_records` with `id` | `show ID` | one decision or work in full: a decision's reason, alternatives, files, who decided with the evidence quote, and its chain of replacements; a work's state, decisions in force and newest history |
 | `search_records` | `search` | words, path, work id; current only unless `include_history` (`--all`) |
 | `resume_context` | `resume` | purpose, the goals above it, current decisions, recent supersessions, next action, what waits for you; says "nothing recorded" rather than guessing |
 | `find_evidence` | `evidence pick` | your recent messages from this repository's Claude Code / Codex logs (short, masked) to cite |

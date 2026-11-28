@@ -101,3 +101,32 @@ test('folding next-action changes leaves no doubled straight connector rows', as
   // folding leaves a straight row right above a turn row: the turn row alone carries the lines
   expect(visibleRows([node('work_current'), line, node('next_changed'), turn, node('work_created')], true).map(r => r.cells[0]!.text)).toEqual(['●', '├', '●'])
 })
+
+test('Enter on a row opens that record above the map, as `kipu show` prints it, and close puts it away', async ($, on) => {
+  const runs: string[][] = []
+  const map = structuredClone(shop)
+  map.rows[0]!.node!.ref = 'cart'
+  on('command.register', () => ({ value: { command: 'goal-map' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('clock.every', () => ({ value: undefined }))
+  on('clock.now', () => ({ value: 0 }))
+  on('session.cwd', () => ({ value: '/work/shop' }))
+  on('process.run', (_, e) => {
+    runs.push([...e.argv])
+    const ok = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
+    if (e.argv[1] === '--help') return ok('kipu')
+    if (e.argv[1] === 'show') return ok('cart · work active\npurpose      장바구니\nnext         결제 연동\n')
+    return ok(JSON.stringify(map))
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'goal-map' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'row:0' })
+  expect(runs).toContainEqual(['kipu', 'show', 'cart'])
+  expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeTruthy()
+  await ui.press({ key: 'close' })
+  expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeFalsy()
+  await ui.unmount()
+})
