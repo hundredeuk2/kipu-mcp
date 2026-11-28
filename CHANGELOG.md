@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 — unreleased
 
 - Docs: setting kipu up in the Claude desktop app's Code tab and in Codex in the ChatGPT desktop app, both checked; the session-start summary is added again after a compaction (checked in Claude Code).
 - The local marketplace also lists the goal map pane (`ledger-map`), so it can be installed where `--plugin-dir` is not available.
