@@ -135,10 +135,18 @@ describe("init", () => {
     expect(s.hooks.SessionStart).toHaveLength(2);
     expect(s.hooks.SessionStart[1]).toEqual({ hooks: [{ type: "command", command: `${CLI_NAME} hook session-start` }] });
     expect(s.hooks.Stop).toHaveLength(2);
-    // matched by what runs: a path to the CLI, a checkout build, the plugin's script, a matcher that includes compact
-    for (const [command, matcher] of [[`/usr/local/bin/${CLI_NAME} hook session-start`, undefined], [`node /x/dist/cli/main.js hook session-start`, "startup|compact"], [`node "/x/hooks/run.mjs" session-start`, undefined]] as const) {
-      expect(HooksStep.covers({ matcher, hooks: [{ type: "command", command }] }, "SessionStart", "session-start")).toBe(true);
+    // matched by the layouts that run it, and a matcher that matches startup and compact whole
+    const cmd = (command: string, matcher?: string) => ({ matcher, hooks: [{ type: "command", command }] });
+    for (const [command, matcher] of [[`/usr/local/bin/${CLI_NAME} hook session-start`, undefined], [`C:\\npm\\${CLI_NAME}.cmd hook session-start`, "*"], [`node /x/dist/cli/main.js hook session-start`, "startup|compact"], [`node "/x/hooks/run.mjs" session-start`, undefined], [`npx --yes --package=${PACKAGE_NAME}@0.2.0 ${CLI_NAME} hook session-start`, ""]] as const) {
+      expect(HooksStep.covers([cmd(command, matcher)], "SessionStart", "session-start")).toBe(true);
     }
+    // not: help before the subcommand, a node script that is something else, extra words, a matcher that only mentions compact
+    for (const command of [`${CLI_NAME} --help hook stop`, `node /tmp/unrelated.mjs ${CLI_NAME} hook stop`, `${CLI_NAME} hook stop --dry-run`, `npx ${PACKAGE_NAME} hook stop`, `npx -p other ${CLI_NAME} hook stop`]) {
+      expect(HooksStep.covers([cmd(command)], "Stop", "stop")).toBe(false);
+    }
+    expect(HooksStep.covers([cmd(`${CLI_NAME} hook session-start`, "^not-compact$")], "SessionStart", "session-start")).toBe(false);
+    expect(HooksStep.covers([cmd(`${CLI_NAME} hook session-start`, "compact")], "SessionStart", "session-start")).toBe(false); // startup is left out
+    expect(HooksStep.covers([cmd(`${CLI_NAME} hook session-start`, "startup"), cmd(`${CLI_NAME} hook session-start`, "compact")], "SessionStart", "session-start")).toBe(true);
   });
 
   it("an event or entry that is not the expected shape is refused rather than replaced", async () => {
@@ -224,5 +232,22 @@ describe("init", () => {
     await writeFile(join(win, `${CLI_NAME}.cmd`), "@echo off");
     expect(ProjectSetup.cliCommand(`C:\\nowhere;${win}`, "win32")).toBe(CLI_NAME);
     expect(ProjectSetup.cliCommand(win, "darwin")).toMatch(/^npx /);
+  });
+
+  it("switching a scoped npx hook over still adds what the scope leaves out", async () => {
+    const w = await world();
+    await w.write(".claude/settings.local.json", JSON.stringify({ hooks: { SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: `${HooksStep.NPX} hook session-start` }] }] } }));
+    await w.run([]);
+    const s = JSON.parse(await w.read(".claude/settings.local.json"));
+    expect(s.hooks.SessionStart).toEqual([
+      { matcher: "startup", hooks: [{ type: "command", command: `${CLI_NAME} hook session-start` }] },
+      { hooks: [{ type: "command", command: `${CLI_NAME} hook session-start` }] },
+    ]);
+    expect((await w.run([])).stdout).toMatch(/unchanged\s+\.claude/);
+  });
+
+  it("a --root that does not exist is reported, not thrown", async () => {
+    const w = await world();
+    await expect(w.run(["--root", join(w.base, "nowhere")])).rejects.toMatchObject({ code: 2, stderr: expect.stringContaining("does not exist") });
   });
 });

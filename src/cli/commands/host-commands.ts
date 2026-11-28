@@ -1,6 +1,7 @@
 // Commands for the hosts around the ledger: the agent hooks and the map a panel polls.
 // None of them fails because there is no repository where a ledger command would.
 
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { findRepoRoot, NO_REPO_MESSAGE, resolveRoot } from "../../core/index.ts";
@@ -65,6 +66,10 @@ export class InitCommand extends CliCommand {
     const root = given ? resolve(io.cwd, given) : findRepoRoot(io.cwd);
     if (!root) {
       io.err(`${NO_REPO_MESSAGE}\n`);
+      return 2;
+    }
+    if (!existsSync(root)) {
+      io.err(`error: ${root} does not exist\n`);
       return 2;
     }
     const client = args.one("client") ?? "claude";

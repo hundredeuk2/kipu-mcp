@@ -149,13 +149,14 @@ export class HooksStep extends SetupStep {
       if (list.some((e) => !e || typeof e !== "object" || Array.isArray(e) || (e.hooks !== undefined && !Array.isArray(e.hooks)))) throw new SetupError(`${this.#file}: an entry in "hooks.${event}" is not an object with a "hooks" list; fix it, then run init again`);
       const viaNpx = `${HooksStep.NPX} hook ${sub}`;
       const mine = `${this.#cli} hook ${sub}`;
-      if (mine !== viaNpx && list.some((e) => e?.hooks?.some?.((h) => h?.command === viaNpx))) {
-        hooks[event] = list.map((e) => (e?.hooks?.some?.((h) => h?.command === viaNpx) ? { ...e, hooks: e.hooks!.map((h) => (h?.command === viaNpx ? { ...h, command: mine } : h)) } : e));
+      let entries = list;
+      if (mine !== viaNpx && list.some((e) => e.hooks?.some((h) => h?.command === viaNpx))) {
+        entries = list.map((e) => (e.hooks?.some((h) => h?.command === viaNpx) ? { ...e, hooks: e.hooks.map((h) => (h?.command === viaNpx ? { ...h, command: mine } : h)) } : e));
+        hooks[event] = entries;
         upgraded.push(event);
-        continue;
       }
-      if ([...list, ...this.#elsewhere(event)].some((e) => HooksStep.covers(e, event, sub))) continue;
-      hooks[event] = [...list, { hooks: [{ type: "command", command: mine }] }];
+      if (HooksStep.covers([...entries, ...this.#elsewhere(event)], event, sub)) continue;
+      hooks[event] = [...entries, { hooks: [{ type: "command", command: mine }] }];
       added.push(event);
     }
     if (!added.length && !upgraded.length) return { path: this.#file, action: "unchanged", note: `${this.#label} hooks already there` };
@@ -166,26 +167,51 @@ export class HooksStep extends SetupStep {
   /** The command hooks run when the CLI is not installed. */
   static readonly NPX = `npx -y --package ${PACKAGE_NAME} ${CLI_NAME}`;
 
+  /** The sources a session-start hook must run for: a new session, and after a compaction above all. */
+  static readonly SESSION_SOURCES = ["startup", "compact"] as const;
+
   /**
-   * Whether an entry already runs this hook: a command that starts with the CLI (by name or a path to it), or with
-   * node or a package runner that runs it (the package, the CLI, a checkout's build), followed by `hook <sub>`; or
-   * node running the plugin's hooks/run.mjs with `<sub>`. A command that only mentions it (echo …) does not count. A session-start entry
-   * scoped by a matcher that leaves out compaction does not count: the summary matters most then.
+   * Whether these entries already run this hook for every case it is for. A command counts only in a layout known
+   * to run it — `<cli> hook <sub>`, `node <checkout>/dist/cli/main.js hook <sub>`, `npx [-y] --package <package>
+   * <cli> hook <sub>`, or the plugin's `node <…>/hooks/run.mjs <sub>` — never by the words it happens to contain.
+   * A session-start entry covers the sources its matcher matches whole (no matcher or "*": all of them).
    */
-  static covers(entry: HookEntry, event: string, sub: string): boolean {
-    if (!Array.isArray(entry?.hooks)) return false;
-    if (event === "SessionStart" && entry.matcher && entry.matcher !== "*" && !/compact/.test(entry.matcher)) return false;
-    return entry.hooks.some((h) => {
-      if (typeof h?.command !== "string" || (h.type !== undefined && h.type !== "command")) return false;
-      const words = h.command.trim().split(/\s+/).map((w) => w.replace(/^["']|["']$/g, ""));
-      const isCli = (w: string) => w === CLI_NAME || w.endsWith(`/${CLI_NAME}`);
-      const first = words[0] ?? "";
-      const runner = /(^|\/)(node|npx|bunx|pnpm|yarn)(\.exe)?$/.test(first);
-      const at = words.findIndex((w, i) => w === "hook" && words[i + 1] === sub);
-      if (at > 0 && (isCli(first) || (runner && words.slice(1, at).some((w) => isCli(w) || w === PACKAGE_NAME || w.startsWith(`${PACKAGE_NAME}@`) || /(^|\/)dist\/cli\/main\.js$/.test(w))))) return true;
-      const run = words.findIndex((w) => /(^|\/)hooks\/run\.mjs$/.test(w));
-      return runner && run > 0 && words[run + 1] === sub;
-    });
+  static covers(entries: HookEntry[], event: string, sub: string): boolean {
+    const running = entries.filter((e) => Array.isArray(e?.hooks) && e.hooks.some((h) => (h?.type === undefined || h.type === "command") && typeof h?.command === "string" && HooksStep.runs(h.command, sub)));
+    if (event !== "SessionStart") return running.length > 0; // the other events take no matcher here
+    return HooksStep.SESSION_SOURCES.every((source) => running.some((e) => HooksStep.#matches(e.matcher, source)));
+  }
+
+  static #matches(matcher: string | undefined, source: string): boolean {
+    if (matcher === undefined || matcher === "" || matcher === "*") return true;
+    try {
+      return new RegExp(`^(?:${matcher})$`).test(source);
+    } catch {
+      return false; // a matcher that is not a pattern matches nothing we can rely on
+    }
+  }
+
+  /** Whether a command line runs this CLI's `hook <sub>`, in one of the layouts above. */
+  static runs(command: string, sub: string): boolean {
+    const words = command.trim().split(/\s+/).map((w) => w.replace(/^["']|["']$/g, "").replaceAll("\\", "/"));
+    const tail = (at: number) => words.length === at + 2 && words[at] === "hook" && words[at + 1] === sub;
+    const isCli = (w: string) => w.split("/").pop()!.replace(/\.(cmd|exe|ps1)$/i, "") === CLI_NAME;
+    const isNode = (w: string) => /(^|\/)node(\.exe)?$/.test(w);
+    const first = words[0] ?? "";
+    if (isCli(first)) return tail(1);
+    if (isNode(first) && words.length === 3 && /(^|\/)hooks\/run\.mjs$/.test(words[1]!)) return words[2] === sub;
+    if (isNode(first) && /(^|\/)dist\/cli\/main\.js$/.test(words[1] ?? "")) return tail(2);
+    if (/(^|\/)npx(\.cmd)?$/.test(first)) {
+      let at = 1;
+      while (words[at] === "-y" || words[at] === "--yes") at++;
+      const pkg = (w: string | undefined) => w !== undefined && (w === PACKAGE_NAME || w.startsWith(`${PACKAGE_NAME}@`));
+      if ((words[at] === "--package" || words[at] === "-p") && pkg(words[at + 1])) at += 2;
+      else if (words[at]?.startsWith("--package=") && pkg(words[at]!.slice("--package=".length))) at += 1;
+      else return false;
+      while (words[at] === "-y" || words[at] === "--yes") at++;
+      return words[at] === CLI_NAME && tail(at + 1);
+    }
+    return false;
   }
 }
 
