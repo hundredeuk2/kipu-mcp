@@ -1,5 +1,6 @@
-// Every AI client whose logs can back a "the user decided" claim, by client name. A new client is a new
-// SessionLogSource passed in here; nothing that asks for a source changes.
+// Every AI client whose logs can back a "the user decided" claim, by client name. Reading a new client's logs is a
+// new SessionLogSource passed in here; what asks for a source does not change. Offering it to callers also means
+// adding its name to LOG_CLIENTS, which the tool schemas and the CLI help list.
 
 import { LedgerError } from "../errors.ts";
 import type { ProjectScope } from "../scope.ts";

@@ -3,8 +3,8 @@
 // subclass only decides what to print ("" for nothing).
 
 import { Ledger, renderResume, resolveRoot, PRODUCT_NAME, type LogEnv } from "../core/index.ts";
-import { readWorkCommits } from "../core/activity.ts";
 import { FreshnessPolicy } from "../core/freshness.ts";
+import { GitWorkCommits } from "../core/services/session-review.ts";
 import { hookStateDir, markSessionStart, readSessionState, sessionId, writeSessionState } from "./state.ts";
 
 export interface HookInput {
@@ -79,7 +79,7 @@ export class SessionStartHook extends AgentHook {
  * most once per session, and the agent may answer "nothing changed": a reminder that can only be silenced by
  * writing would fill the ledger with filler.
  *
- * Claude Code passes {session_id, cwd, stop_hook_active, ...} on stdin and continues the turn on
+ * Claude Code and Codex both pass {session_id, cwd, stop_hook_active, ...} on stdin and continue the turn on
  * {"decision": "block", "reason": "..."}. The session start comes from the session-start hook (state.ts): the
  * transcript format is internal to Claude Code, so it is not read. Without that mark the hook stays quiet.
  */
@@ -101,35 +101,15 @@ export class StopHook extends AgentHook {
     const cwd = typeof p.cwd === "string" && p.cwd ? p.cwd : input.cwd;
     const root = resolveRoot(cwd, input.root, input.env);
     if (!root) return "";
-    const ledger = new Ledger(root, input.logs ? { logs: input.logs } : {});
+    const ledger = new Ledger(root, input.logs ? { logs: input.logs } : {}, { freshness: this.#freshness, workCommits: new GitWorkCommits(input.gitBin) });
     if (!(await ledger.exists())) return "";
     const dir = input.stateDir ?? hookStateDir(input.env);
     const state = await readSessionState(dir, session);
     if (!state) return "";
-    const started = new Date(state.started_at);
-    const commits = await readWorkCommits(cwd, { since: started, ...(input.gitBin ? { gitBin: input.gitBin } : {}) });
-    if (!commits?.length) return "";
+    const { reviewed, findings: lines } = await ledger.reviewSession({ cwd, since: new Date(state.started_at), reviewed: new Set(state.reminded) });
+    if (!reviewed.length) return "";
 
-    const reminded = new Set(state.reminded);
-    const fresh = commits.filter((c) => !reminded.has(c.sha));
-    if (!fresh.length) return "";
-
-    const snap = await ledger.load();
-    const since = started.getTime();
-    const written = (id: string) =>
-      Date.parse(snap.work.get(id)!.updated_at) >= since || [...snap.decisions.values()].some((d) => d.work === id && Date.parse(d.created_at) >= since);
-    const byWork = new Map<string, number>();
-    for (const c of fresh) for (const w of c.works) byWork.set(w, (byWork.get(w) ?? 0) + 1);
-    const lines: string[] = [];
-    for (const [id, n] of byWork) {
-      const w = snap.work.get(id);
-      const count = `${n} commit${n > 1 ? "s" : ""}`;
-      if (!w) lines.push(`- ${id}: ${count}, no such work (create it or fix the trailer)`);
-      else if (!written(id)) lines.push(`- ${id}: ${count}, record not updated this session`);
-      else if (new FreshnessPolicy().has(w, "closed_with_old_next")) lines.push(`- ${id}: closed with its old next action (update or clear it)`);
-    }
-
-    await writeSessionState(dir, session, { ...state, reminded: [...reminded, ...fresh.map((c) => c.sha)] });
+    await writeSessionState(dir, session, { ...state, reminded: [...state.reminded, ...reviewed] });
     await ledger.logUsage("hook_stop", "hook", lines.length, true);
     if (!lines.length) return "";
     // short on purpose: it interrupts a stop, and "no change" must be a one-line way out (asked once per commit)

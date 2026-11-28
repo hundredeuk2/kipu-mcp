@@ -1,5 +1,6 @@
 node_modules/
 dist/
 *.tgz
-.kipu/view.html
-.kipu/usage.jsonl
+# kipu's own ledger of its development stays local
+.kipu/
+.claude/settings.local.json

@@ -9,7 +9,7 @@ import { CliCommand, type CliIo } from "../command.ts";
 
 export class HookCommand extends CliCommand {
   readonly name = "hook";
-  readonly usage = ["hook session-start [--format json|text]", "hook stop       (Claude Code Stop hook: commits in this session whose work was not recorded)"];
+  readonly usage = ["hook session-start [--format json|text]", "hook stop       (Stop hook, Claude Code and Codex: commits in this session whose work was not recorded)"];
   readonly #hooks: Map<string, AgentHook>;
 
   constructor(hooks: readonly AgentHook[] = [new SessionStartHook(), new StopHook()]) {

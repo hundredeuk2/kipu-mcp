@@ -29,8 +29,13 @@ export class WorkItem {
     this.#record = record;
   }
 
+  /** The item a stored record describes; the record is copied, so the caller's object stays theirs. */
   static from(record: WorkRecord): WorkItem {
-    return new WorkItem(record);
+    return new WorkItem(WorkItem.copy(record));
+  }
+
+  private static copy(record: WorkRecord): WorkRecord {
+    return { ...record, history: record.history.map((h) => ({ ...h })) };
   }
 
   /** A new work item, active unless a status is given. Linking up says it is not top-level. */
@@ -84,7 +89,7 @@ export class WorkItem {
 
   /** A copy of the stored shape; changing it changes nothing here. */
   toRecord(): WorkRecord {
-    return { ...this.#record, history: this.#record.history.map((h) => ({ ...h })) };
+    return WorkItem.copy(this.#record);
   }
 
   /**

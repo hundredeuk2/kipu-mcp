@@ -11,13 +11,14 @@ export class Decision {
     this.#record = record;
   }
 
+  /** The decision a stored record describes; the record is copied, so the caller's object stays theirs. */
   static from(record: DecisionRecord): Decision {
-    return new Decision(record);
+    return new Decision(Decision.copy(record));
   }
 
   /** A new current decision, sealed. */
   static create(fields: Omit<DecisionRecord, "status" | "superseded_by" | "seal">): Decision {
-    const record: DecisionRecord = { ...fields, status: "current", superseded_by: "", seal: "" };
+    const record: DecisionRecord = Decision.copy({ ...fields, status: "current", superseded_by: "", seal: "" });
     record.seal = Decision.sealOf(record);
     return new Decision(record);
   }
@@ -51,7 +52,11 @@ export class Decision {
   }
 
   toRecord(): DecisionRecord {
-    return { ...this.#record, evidence: this.#record.evidence.map((e) => ({ ...e })), alternatives: [...this.#record.alternatives], refs: [...this.#record.refs] };
+    return Decision.copy(this.#record);
+  }
+
+  private static copy(record: DecisionRecord): DecisionRecord {
+    return { ...record, evidence: record.evidence.map((e) => ({ ...e })), alternatives: [...record.alternatives], refs: [...record.refs] };
   }
 
   /** Label for a decision that was just written and checked (reads re-check against the logs, see ProvenanceJudge). */

@@ -16,6 +16,7 @@ import { EvidenceFinder } from "./services/evidence-finder.ts";
 import { GitCommits, GoalGraphBuilder, type CommitSource, type GoalGraphOptions } from "./services/goal-graph-builder.ts";
 import { ResumeService } from "./services/resume-service.ts";
 import { SearchService, type SearchInput } from "./services/search-service.ts";
+import { GitWorkCommits, SessionReview, type SessionReviewInput, type WorkCommitSource } from "./services/session-review.ts";
 import { WorkService, type SetWorkInput } from "./services/work-service.ts";
 import { MarkdownRecordStore } from "./store/markdown-store.ts";
 import type { RecordStore, Snapshot } from "./store/record-store.ts";
@@ -25,6 +26,7 @@ export { READ_LIMITS } from "./briefs.ts";
 export { GRAPH_LIMITS, type GoalGraphOptions } from "./services/goal-graph-builder.ts";
 export type { DecisionInput, SupersedeInput } from "./services/decision-service.ts";
 export type { SearchInput } from "./services/search-service.ts";
+export type { SessionReviewInput, SessionReviewResult, WorkCommitSource } from "./services/session-review.ts";
 export type { SetWorkInput } from "./services/work-service.ts";
 export type { EvidenceInput, WriteOptions } from "./provenance.ts";
 export type { Snapshot } from "./store/record-store.ts";
@@ -45,6 +47,8 @@ export interface LedgerParts {
   freshness?: FreshnessPolicy;
   fields?: FieldRules;
   commits?: CommitSource;
+  /** commits with their Ledger-Work trailers, for reviewing a session */
+  workCommits?: WorkCommitSource;
 }
 
 export class Ledger {
@@ -59,6 +63,7 @@ export class Ledger {
   readonly #doctor: Doctor;
   readonly #graph: GoalGraphBuilder;
   readonly #evidence: EvidenceFinder;
+  readonly #sessions: SessionReview;
 
   constructor(root: string, opts: LedgerOptions = {}, parts: LedgerParts = {}) {
     this.root = root;
@@ -80,6 +85,7 @@ export class Ledger {
     this.#doctor = new Doctor(store, freshness, scopes);
     this.#graph = new GoalGraphBuilder(store, provenance, freshness, clock, parts.commits ?? new GitCommits(root));
     this.#evidence = new EvidenceFinder(logs, scopes);
+    this.#sessions = new SessionReview(store, parts.workCommits ?? new GitWorkCommits(), freshness);
   }
 
   /** the store folder inside the repository */
@@ -127,6 +133,11 @@ export class Ledger {
 
   goalGraph(opts: GoalGraphOptions = {}): Promise<GoalGraph> {
     return this.#graph.build(opts);
+  }
+
+  /** What this session's commits say the ledger should have caught up with (the Stop hook asks this). */
+  reviewSession(input: SessionReviewInput) {
+    return this.#sessions.review(input);
   }
 
   findEvidence(input: { contains?: string; client?: string; limit?: number }) {

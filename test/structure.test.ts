@@ -90,7 +90,7 @@ describe("names outside src/name.ts", () => {
       { re: /package `([^`]+)`, bins `([^`]+)` and `([^`]+)`/g, expect: [PACKAGE_NAME, CLI_NAME, MCP_BIN_NAME] },
       { re: /\[mcp_servers\.([^\]]+)\]/g, expect: [MCP_SERVER_NAME] },
       { re: /"mcpServers": \{\s*"([^"]+)"/g, expect: [MCP_SERVER_NAME] },
-      { re: /\b([A-Z][A-Z0-9_]*)_ROOT\b/g, expect: [ENV_PREFIX] },
+      { re: /\b(?!CLAUDE_PLUGIN_ROOT\b)([A-Z][A-Z0-9_]*)_ROOT\b/g, expect: [ENV_PREFIX] }, // the host's own plugin variable is not ours
       { re: /`<repo>\/(\.[^/\s`]+)\/`/g, expect: [STORE_DIR] },
       { re: /^(\.[^/\s]+)\/$/gm, expect: [STORE_DIR] },
       { re: /`(\.[^/\s`]+)\/usage\.jsonl`/g, expect: [STORE_DIR] },
@@ -149,6 +149,17 @@ describe("object design", () => {
     }
   });
 
+  it("plugin hooks (hooks/hooks.json) run the two hooks through the committed entry, for Claude Code and Codex", async () => {
+    const file = JSON.parse(await readFile(join(PKG_DIR, "hooks", "hooks.json"), "utf8")) as { hooks: Record<string, Array<{ hooks: Array<{ type: string; command: string }> }>> };
+    const commands = Object.fromEntries(Object.entries(file.hooks).map(([event, groups]) => [event, groups.flatMap((g) => g.hooks.map((h) => h.command))]));
+    expect(commands).toEqual({
+      SessionStart: ['node "${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs" session-start'],
+      Stop: ['node "${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs" stop'],
+    });
+    const plugin = JSON.parse(await readFile(join(PKG_DIR, ".claude-plugin", "plugin.json"), "utf8")) as Record<string, unknown>;
+    expect(plugin).not.toHaveProperty("hooks"); // one place for hooks
+  });
+
   it("Ledger only wires collaborators and passes calls on", async () => {
     const text = await readFile(join(SRC, "core", "ledger.ts"), "utf8");
     expect(text.split("\n").length).toBeLessThan(200);
@@ -188,5 +199,26 @@ describe("object design", () => {
     expect(item.toRecord()).toMatchObject({ purpose: "p", history: [expect.objectContaining({ field: "created" })] });
     expect(item.toRecord().history).toHaveLength(1);
     expect(() => item.update({ status: "done" }, { at: "2026-01-02T00:00:00.000Z", client: "t", reason: "" })).toThrow(/needs a reason/);
+
+    // what a caller passes in is copied too: changing it afterwards changes nothing inside
+    const input = item.toRecord();
+    const held = WorkItem.from(input);
+    input.status = "done";
+    input.history.push({ at: "", client: "", field: "x", from: "", to: "", reason: "" });
+    expect(held.status).toBe("active");
+    expect(held.toRecord().history).toHaveLength(1);
+
+    const { Decision } = await import("../src/core/domain/decision.ts");
+    const evidence = [{ client: "manual", session: "", message: "", role: "", quote: "q", verified: true, checked_at: "", via: "cli", text_hash: "" }];
+    const alternatives = ["b"];
+    const d = Decision.create({ id: "d", work: "w", choice: "a", decided_by: "user", alternatives, refs: [], supersedes: "", evidence, created_at: "", client: "t", request_key: "", reason: "r", change_reason: "" });
+    evidence[0]!.verified = false;
+    alternatives.push("c");
+    expect(d.sealIntact).toBe(true);
+    expect(d.toRecord()).toMatchObject({ alternatives: ["b"], evidence: [expect.objectContaining({ verified: true })] });
+    const raw = d.toRecord();
+    const fromRaw = Decision.from(raw);
+    raw.choice = "changed";
+    expect(fromRaw.toRecord().choice).toBe("a");
   });
 });

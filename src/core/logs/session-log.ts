@@ -15,6 +15,8 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import type { Readable, Transform } from "node:stream";
+import * as zlib from "node:zlib";
 import { projectScope, type ProjectScope } from "../scope.ts";
 import { normalizeForMatch } from "../text.ts";
 
@@ -67,6 +69,8 @@ export interface ListOptions {
 export interface Skipped {
   unknownFormat: number;
   noCwd: number;
+  /** compressed session files this Node cannot read */
+  needsZstd?: number;
 }
 
 const SAFE_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -115,6 +119,7 @@ export abstract class SessionLogSource {
     const parts: string[] = [];
     if (s.unknownFormat) parts.push(`${s.unknownFormat} session file(s) in an unrecognized format`);
     if (s.noCwd) parts.push(`${s.noCwd} session file(s) whose project could not be determined`);
+    if (s.needsZstd) parts.push(`${s.needsZstd} compressed session file(s) need Node 22.15 or newer`);
     return parts.join("; ");
   }
 
@@ -127,9 +132,24 @@ export abstract class SessionLogSource {
     }
   }
 
-  /** Each line of a JSONL file, numbered from 1; null for a line that is not a JSON object (a torn tail, garbage). */
+  /** Whether this Node can read zstd-compressed logs (`.jsonl.zst`; zlib has zstd from Node 22.15 / 23.8). */
+  protected get readsZstd(): boolean {
+    return typeof (zlib as { createZstdDecompress?: unknown }).createZstdDecompress === "function";
+  }
+
+  /**
+   * Each line of a JSONL file (plain, or zstd-compressed when the name ends in .zst), numbered from 1; null for a
+   * line that is not a JSON object (a torn tail, garbage).
+   */
   protected async *jsonLines(path: string): AsyncGenerator<{ n: number; obj: Record<string, unknown> | null }> {
-    const rl = createInterface({ input: createReadStream(path, { encoding: "utf8" }), crlfDelay: Infinity });
+    const file = createReadStream(path);
+    const unzip = path.endsWith(".zst") ? (zlib as unknown as { createZstdDecompress(): Transform }).createZstdDecompress() : null;
+    // readline's iterator throws its input's error; pipe() does not pass the file's error on to the decompressor,
+    // so hand it over, or an unreadable file would be an uncaught error that ends the process
+    if (unzip) file.on("error", (e) => unzip.destroy(e));
+    const input: Readable = unzip ? file.pipe(unzip) : file;
+    input.setEncoding("utf8");
+    const rl = createInterface({ input, crlfDelay: Infinity });
     let n = 0;
     try {
       for await (const line of rl) {
@@ -146,6 +166,8 @@ export abstract class SessionLogSource {
       }
     } finally {
       rl.close();
+      file.destroy();
+      unzip?.destroy();
     }
   }
 
