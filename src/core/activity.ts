@@ -2,12 +2,13 @@
 // commits that name no work item, hints that something went unrecorded. It is NOT a miss rate: one goal spans
 // many commits, a commit can serve several goals, and dropped goals often have no commit at all.
 //
-// A commit is "linked" when its message carries a `Ledger-Work: <id>` or `Decision: <id>` trailer (git's own
+// A commit is "linked" when its message carries a `Kipu-Work: <id>` (WORK_TRAILER) or `Decision: <id>` trailer (git's own
 // trailer parsing: the block at the end of the message). Commits are chosen and counted by one date, the
 // author date (closest to the day the work was done). git can only filter by committer date, so the whole
 // history is read and filtered here. Any failure (no git, not a repository, timeout) is an answer, never an exception.
 
 import { execFile } from "node:child_process";
+import { WORK_TRAILER } from "../name.ts";
 
 export interface CommitInfo {
   /** author date, ISO-8601 */
@@ -43,9 +44,9 @@ export interface CommitReadOptions {
 
 const RECORD = "\x1e";
 const FIELD = "\x1f";
-const LINK_TRAILER = /^(ledger-work|decision)[ \t]*:[ \t]*\S/im;
+const LINK_TRAILER = new RegExp(`^(${WORK_TRAILER}|decision)[ \\t]*:[ \\t]*\\S`, "im");
 
-/** True when trailer lines (git log %(trailers:only)) include a Ledger-Work or Decision trailer with a value. */
+/** True when trailer lines (git log %(trailers:only)) include a work (WORK_TRAILER) or Decision trailer with a value. */
 export function linkedByTrailers(trailers: string): boolean {
   return LINK_TRAILER.test(trailers);
 }
@@ -67,7 +68,7 @@ export interface WorkCommit {
   sha: string;
   /** committer date: when the commit was made here (a rebase or amend makes it again) */
   at: string;
-  /** work ids from `Ledger-Work:` trailers */
+  /** work ids from WORK_TRAILER trailers */
   works: string[];
 }
 
@@ -82,7 +83,7 @@ export interface WorkCommit {
  */
 export async function readWorkCommits(dir: string, opts: CommitReadOptions): Promise<WorkCommit[] | null> {
   const sinceSec = new Date(Math.floor(opts.since.getTime() / 1000) * 1000).toISOString().replace(".000Z", "Z");
-  const format = `--format=${RECORD}%H${FIELD}%cI${FIELD}%(trailers:key=Ledger-Work,valueonly=true,separator=%x2C)`;
+  const format = `--format=${RECORD}%H${FIELD}%cI${FIELD}%(trailers:key=${WORK_TRAILER},valueonly=true,separator=%x2C)`;
   const run = (extra: string[]) =>
     new Promise<{ ok: boolean; stdout: string; stderr: string }>((resolve) => {
       execFile(opts.gitBin ?? "git", ["-C", dir, "log", "HEAD", ...extra, format], { timeout: opts.timeoutMs ?? 5_000, maxBuffer: 64 * 1024 * 1024, env: gitEnv() }, (error, stdout, stderr) =>

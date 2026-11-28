@@ -45,10 +45,10 @@ describe("Stop hook: commits in this session whose work the ledger does not refl
     await w.at("2026-11-27T09:00:00Z").setWorkContext({ work_id: "a", purpose: "기록 안 고친 작업" }, "cli");
     await w.at("2026-11-27T09:00:00Z").setWorkContext({ work_id: "b", purpose: "세션 중 고친 작업" }, "cli");
     await w.at("2026-11-27T10:30:00Z").setWorkContext({ work_id: "b", next_action: "검증", reason: "진행" }, "cli");
-    w.commit("2026-11-27T09:30:00Z", "before the session\n\nLedger-Work: a");
-    w.commit("2026-11-27T10:10:00Z", "feat: a\n\nLedger-Work: a");
-    w.commit("2026-11-27T10:20:00Z", "feat: b\n\nLedger-Work: b");
-    w.commit("2026-11-27T10:25:00Z", "feat: unknown\n\nLedger-Work: zz");
+    w.commit("2026-11-27T09:30:00Z", "before the session\n\nKipu-Work: a");
+    w.commit("2026-11-27T10:10:00Z", "feat: a\n\nKipu-Work: a");
+    w.commit("2026-11-27T10:20:00Z", "feat: b\n\nKipu-Work: b");
+    w.commit("2026-11-27T10:25:00Z", "feat: unknown\n\nKipu-Work: zz");
     w.commit("2026-11-27T10:26:00Z", "chore: no trailer");
     const before = await store(w.root);
 
@@ -57,11 +57,11 @@ describe("Stop hook: commits in this session whose work the ledger does not refl
     expect(out.reason).toContain("- a: 1 commit, record not updated this session");
     expect(out.reason).toContain("- zz: 1 commit, no such work");
     expect(out.reason).not.toContain("- b:");
-    expect(out.reason).toContain('reply "ledger: no change" and stop');
+    expect(out.reason).toContain('reply "kipu: no change" and stop');
     expect(out.reason.split("\n")).toHaveLength(4); // header, two works, the way out
 
     expect(await w.run({})).toBe(""); // the same commits are not brought up again
-    w.commit("2026-11-27T10:40:00Z", "fix: a again\n\nLedger-Work: a");
+    w.commit("2026-11-27T10:40:00Z", "fix: a again\n\nKipu-Work: a");
     expect(await w.run({ stop_hook_active: true })).toBe(""); // already sent back in this stop
     expect(JSON.parse(await w.run({})).reason).toContain("- a: 1 commit,"); // only the new one
     expect(await store(w.root)).toEqual(before);
@@ -71,7 +71,7 @@ describe("Stop hook: commits in this session whose work the ledger does not refl
     const w = await world();
     await w.at("2026-11-27T09:00:00Z").setWorkContext({ work_id: "c", purpose: "닫힌 작업", next_action: "결함 수정 → 재검증" }, "cli");
     await w.at("2026-11-27T10:30:00Z").setWorkContext({ work_id: "c", status: "done", reason: "통과" }, "cli");
-    w.commit("2026-11-27T10:31:00Z", "docs: accept c\n\nLedger-Work: c");
+    w.commit("2026-11-27T10:31:00Z", "docs: accept c\n\nKipu-Work: c");
     expect(JSON.parse(await w.run({})).reason).toContain("- c: closed with its old next action");
   });
 
@@ -79,15 +79,15 @@ describe("Stop hook: commits in this session whose work the ledger does not refl
     const w = await world();
     await w.at("2026-11-27T09:00:00Z").setWorkContext({ work_id: "c", purpose: "닫힌 작업", next_action: "결함 수정 → 재검증" }, "cli");
     await w.at("2026-11-27T10:30:00Z").setWorkContext({ work_id: "c", status: "done", reason: "통과" }, "cli");
-    w.commit("2026-11-27T10:31:00Z", "docs: accept c\n\nLedger-Work: c");
+    w.commit("2026-11-27T10:31:00Z", "docs: accept c\n\nKipu-Work: c");
     expect(await w.run({}, new StopHook(new FreshnessPolicy([])))).toBe(""); // no rules: nothing is stale
   });
 
   it("a long session: an early commit behind 200 later ones without a trailer is still checked (F204-01)", async () => {
     const w = await world();
     await w.at("2026-11-27T09:00:00Z").setWorkContext({ work_id: "old", purpose: "세션 앞쪽에 커밋한 작업" }, "cli");
-    w.commit("2026-11-27T09:30:00Z", "before the session\n\nLedger-Work: old");
-    w.commit("2026-11-27T10:30:00Z", "feat: old\n\nLedger-Work: old");
+    w.commit("2026-11-27T09:30:00Z", "before the session\n\nKipu-Work: old");
+    w.commit("2026-11-27T10:30:00Z", "feat: old\n\nKipu-Work: old");
     for (let i = 0; i < 200; i++) w.commit(new Date(Date.parse("2026-11-27T10:31:00Z") + i * 1000).toISOString(), `chore: ${i}`);
     const out = JSON.parse(await w.run({})) as { reason: string };
     expect(out.reason).toContain("- old: 1 commit, record not updated this session"); // the 09:30 one is before the start
@@ -95,10 +95,10 @@ describe("Stop hook: commits in this session whose work the ledger does not refl
 
   it("an ancestor with an earlier date does not hide the session commits behind it, on new and old git (F204-03)", async () => {
     const w = await world();
-    w.commit("2026-11-27T10:10:00Z", "A\n\nLedger-Work: a"); // parent order A → B → C → E
-    w.commit("2026-11-27T09:00:00Z", "B\n\nLedger-Work: b");
-    w.commit("2026-11-27T10:20:00Z", "C\n\nLedger-Work: c");
-    w.commit("2026-11-27T09:30:00Z", "E\n\nLedger-Work: e");
+    w.commit("2026-11-27T10:10:00Z", "A\n\nKipu-Work: a"); // parent order A → B → C → E
+    w.commit("2026-11-27T09:00:00Z", "B\n\nKipu-Work: b");
+    w.commit("2026-11-27T10:20:00Z", "C\n\nKipu-Work: c");
+    w.commit("2026-11-27T09:30:00Z", "E\n\nKipu-Work: e");
     const since = new Date(SESSION_START);
     const works = async (gitBin?: string) => (await readWorkCommits(w.root, { since, ...(gitBin ? { gitBin } : {}) }))?.map((c) => c.works.join()).sort();
     expect(await works()).toEqual(["a", "c"]);
@@ -113,7 +113,7 @@ describe("Stop hook: commits in this session whose work the ledger does not refl
     const w = await world();
     await w.at("2026-11-27T09:00:00Z").setWorkContext({ work_id: "a", purpose: "p" }, "cli");
     expect(await w.run({})).toBe(""); // no commits at all
-    w.commit("2026-11-27T10:10:00Z", "feat\n\nLedger-Work: a");
+    w.commit("2026-11-27T10:10:00Z", "feat\n\nKipu-Work: a");
     expect(await w.run({ session_id: "../escape" })).toBe("");
     expect(await w.run({ session_id: "never-started" })).toBe(""); // no start mark: the transcript is not guessed at
     expect(await new StopHook().run({ stdin: "not json", cwd: w.root })).toBe("");
@@ -129,8 +129,8 @@ describe("Stop hook: commits in this session whose work the ledger does not refl
     hook("session-start", { source: "startup" });
     const file = join(w.base, "plugin-data", "sessions", "cli-1.json");
     const first = JSON.parse(await readFile(file, "utf8")) as { started_at: string };
-    w.commit(new Date(Date.now() - 3_600_000).toISOString(), "older than the session\n\nLedger-Work: a");
-    w.commit(new Date(Date.now() + 1000).toISOString(), "feat\n\nLedger-Work: a");
+    w.commit(new Date(Date.now() - 3_600_000).toISOString(), "older than the session\n\nKipu-Work: a");
+    w.commit(new Date(Date.now() + 1000).toISOString(), "feat\n\nKipu-Work: a");
     hook("session-start", { source: "compact" });
     expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ started_at: first.started_at });
     expect(JSON.parse(hook("stop", {})).reason).toContain("- a: 1 commit,");

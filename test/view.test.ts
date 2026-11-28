@@ -62,7 +62,7 @@ describe('offline renderer and CLI',()=>{
   const file=join(world.root,'.kipu/work/child.md'),content=await readFile(file,'utf8');
   await writeFile(file,content.replace(/- at: "[^"]+"/,'- at: "invalid"'));
   await exec('git',['init'],{cwd:world.root,env:world.env});
-  await exec('git',['-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--allow-empty','-m','fixture\n\nLedger-Work: child'],{cwd:world.root,env:world.env});
+  await exec('git',['-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--allow-empty','-m','fixture\n\nKipu-Work: child'],{cwd:world.root,env:world.env});
   const g=await ledger.goalGraph();expect(g.minor).toBe(1);expect(g.works.find(w=>w.id==='goal')!.top_level_confirmed).toBe(true);expect(g.works.find(w=>w.id==='child')!.parent_linked_late).toBe(true);expect(g.works.every(w=>!!w.last_event_at)).toBe(true);expect(g.coverage.entries_skipped?.[0]?.count).toBe(1);expect(g.activity?.some(a=>a.commits===1&&a.commits_linked===1)).toBe(true);expect(()=>renderGoalMap(g)).not.toThrow();
   const run=async(args:string[],stdin='')=>{const p=exec(process.execPath,[cli,...args,'--root',world.root,'--purpose','dev'],{env:world.env});p.child.stdin?.end(stdin);return p;};
   expect((await run(['graph'])).stdout).toContain('Integration goal');
