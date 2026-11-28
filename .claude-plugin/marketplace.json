@@ -13,7 +13,10 @@
     {
       "name": "ledger-map",
       "source": "./integrations/claude-panel/mod",
-      "description": "The goal map pane beside the chat (a prototype mod; needs kipu on PATH)"
+      "description": "The goal map pane beside the chat (a prototype mod; needs kipu on PATH)",
+      "author": {
+        "name": "hundredeuk2"
+      }
     }
   ]
 }

@@ -358,7 +358,7 @@ export const register: Register = on => {
             {map.waiting.map(w => (
               <Box key={`w-${w.work}`}>
                 <Text wrap="truncate-end">
-                  <Text color={laneColor(w.lane)} inverse>{` ${w.work} `}</Text>
+                  {cellGrid ? <Text color={laneColor(w.lane)} inverse>{` ${w.work} `}</Text> : <Text color="#ffffff" backgroundColor={laneColor(w.lane)}>{` ${w.work} `}</Text>}
                   <Text> {w.ask}</Text>
                 </Text>
               </Box>
@@ -386,7 +386,9 @@ export const register: Register = on => {
             // a desktop draws a Button natively and its children's colours with it: the coloured parts stay outside, and
             // only the row's text is the button
             return (
-              <Box key={`r${start + i}`} columnGap={0}>
+              // the graph keeps its width; the button takes what is left, its text cut there rather than wrapped
+              <Box key={`r${start + i}`} columnGap={1}>
+                <Box flexShrink={0}>
                 <Text mono wrap="truncate-end">
                   {runs(row.cells).map(run => (
                     <Text color={laneColor(run.lane)}>{run.text}</Text>
@@ -396,12 +398,13 @@ export const register: Register = on => {
                   {chip && (isHead ? <Text color="#ffffff" backgroundColor={laneColor(row.node!.lane)}>{chip}</Text> : <Text color={laneColor(row.node!.lane)} dimColor>{chip}</Text>)}
                   {waiting && <Text weight="bold">{waiting}</Text>}
                 </Text>
+                </Box>
                 {ref ? (
                   <Button key={`row:${start + i}`} plain label={text ? undefined : `open ${ref}`} dimColor={row.node?.kind === 'next_changed'} onPress={() => openDetail($, ref, row.node?.refKind, row.node?.lane ?? null, point)}>
-                    {text || ' ›'}
+                    <Text wrap="truncate-end">{text.trimStart() || '›'}</Text>
                   </Button>
                 ) : (
-                  text && <Text wrap="truncate-end" dimColor={row.node?.kind === 'next_changed'}>{text}</Text>
+                  text && <Text wrap="truncate-end" dimColor={row.node?.kind === 'next_changed'}>{text.trimStart()}</Text>
                 )}
               </Box>
             )

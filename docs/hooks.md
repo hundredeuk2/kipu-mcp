@@ -28,7 +28,7 @@ The summary says when it was made (`As of 2026-11-27 19:06 +09:00; later records
 
 **As a Codex plugin** — Codex reads this folder's `.claude-plugin/marketplace.json` too: `codex plugin marketplace add /absolute/path/to/kipu-mcp`, then `codex plugin add kipu@kipu-local`, installs both hooks (`hooks/hooks.json`; trust them in `/hooks`). Codex installs a copy of the folder (node_modules and dist included): build before adding it, and run `codex plugin add` again after each rebuild. The plugin's MCP server does not start under Codex yet, because Codex does not fill in `${CLAUDE_PLUGIN_ROOT}` for MCP servers: register the server as in [install.md](install.md#codex).
 
-**Claude Desktop** has no hooks.
+**Claude Desktop chat** has no hooks. The desktop app's Code tab runs Claude Code, with the hooks above.
 
 ## Claude Code plugin
 

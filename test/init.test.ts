@@ -23,7 +23,7 @@ async function world() {
   const config = join(w.base, "claude-config");
   await mkdir(config, { recursive: true });
   // git without the person's global settings: a global ignore (Claude Code writes one) would change what init sees
-  const gitIsolation = { GIT_CONFIG_GLOBAL: "/dev/null", XDG_CONFIG_HOME: join(w.base, "xdg") };
+  const gitIsolation = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: join(w.base, "xdg") };
   const env = { ...w.env, PATH: `${bin}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: config, ...gitIsolation };
   const run = (args: string[], extra: Record<string, string> = {}) => exec(process.execPath, [CLI, "init", ...args], { cwd: w.root, env: { ...env, ...extra } });
   const read = (rel: string) => readFile(join(w.root, rel), "utf8");

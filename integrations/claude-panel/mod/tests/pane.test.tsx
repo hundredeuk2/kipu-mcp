@@ -333,6 +333,8 @@ test('on a desktop the row text is the button (a native button drops its colours
   await ui.press({ key: 'row:0' })
   expect(runs).toContainEqual(['kipu', 'show', 'cart'])
   expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^▸ $/ })).toBeTruthy() // the open row is marked here too
+  expect((await ui.find({ key: 'row:0' }))!.text).not.toMatch(/^ /) // the button's text does not lean on a leading space
   await ui.press({ key: 'row:0' })
   expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeFalsy()
   // a name long enough to use up the row still leaves something to press
