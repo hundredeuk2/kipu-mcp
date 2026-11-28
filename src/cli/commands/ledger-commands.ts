@@ -100,7 +100,8 @@ export class SearchCommand extends LedgerCommand {
 
 export class ShowCommand extends LedgerCommand {
   readonly name = "show";
-  override readonly tool = "search_records";
+  // apart from search: how often a person opens one record (CLI, the pane, `watch`) is what the trial asks
+  override readonly tool = "show_record";
   readonly usage = ["show ID [--kind work|decision] [--json]", "              one decision or work in full: reason, alternatives, evidence, replacements; or state and history"];
 
   protected async run(ledger: Ledger, args: CliArgs): Promise<CommandResult> {
@@ -177,6 +178,7 @@ export class StatsCommand extends LedgerCommand {
   protected async run(ledger: Ledger): Promise<CommandResult> {
     const usage = summarizeUsage(await ledger.usage());
     const snap = await ledger.load();
+    const graph = await ledger.goalGraph({ activity: false, compactions: false });
     const decisions = [...snap.decisions.values()];
     const records = {
       work: snap.work.size,
@@ -185,12 +187,16 @@ export class StatsCommand extends LedgerCommand {
       decided_by_user: decisions.filter((d) => d.decided_by === "user").length,
       decided_by_agent: decisions.filter((d) => d.decided_by === "agent").length,
       by_client: decisions.reduce<Record<string, number>>((acc, d) => ((acc[d.client] = (acc[d.client] ?? 0) + 1), acc), {}),
+      // how many user decisions the session logs back up (user·log) and how many could not be checked
+      by_provenance: graph.decisions.reduce<Record<string, number>>((acc, d) => ((acc[d.provenance] = (acc[d.provenance] ?? 0) + 1), acc), {}),
+      work_by_status: [...snap.work.values()].reduce<Record<string, number>>((acc, w) => ((acc[w.status] = (acc[w.status] ?? 0) + 1), acc), {}),
       skipped_files: snap.warnings.length,
     };
     const lines = [
       `usage: ${usage.total} calls over ${usage.distinct_days} day(s)${usage.first ? ` (${usage.first.slice(0, 10)} … ${usage.last.slice(0, 10)})` : ""}${usage.dev_excluded ? ` — ${usage.dev_excluded} dev run(s) not counted` : ""}`,
       ...Object.entries(usage.by_tool).map(([t, s]) => `  ${t}: ${s.calls} calls, ${s.days} day(s), empty ${s.empty}, failed ${s.failed}, by client ${JSON.stringify(s.by_client)}`),
       `records: ${records.work} work, ${records.decisions} decisions (${records.superseded} superseded; user ${records.decided_by_user} / agent ${records.decided_by_agent}), by client ${JSON.stringify(records.by_client)}`,
+      `  decisions by provenance ${JSON.stringify(records.by_provenance)}; work by status ${JSON.stringify(records.work_by_status)}`,
     ];
     return { json: { usage, records }, text: lines.join("\n") };
   }
