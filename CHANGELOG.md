@@ -1,0 +1,25 @@
+# Changelog
+
+## 0.2.0 — 2026-11-28
+
+Set a repository up in one command, open what a point on the map was, and keep the map on any terminal.
+
+### Added
+
+- **`kipu init`** — writes what an agent needs to use the record, and only what is missing: the instructions block in `CLAUDE.md` (Codex: `AGENTS.md`), and the session-start hook (it also runs after a compaction) and Stop hook in `.claude/settings.local.json` (`--shared`: `.claude/settings.json`; `--client codex|all`: `.codex/hooks.json`). Other settings and hooks stay. A hook already there is not added again. A file it cannot read safely stops it before anything is written, and so does a link leading out of the repository. It adds the personal settings file to `.git/info/exclude` when git does not ignore it already, and only reports one that is tracked or re-included by a `!` rule. In a linked worktree it sets up that worktree. `--dry-run` shows the changes first. [install.md](docs/install.md#set-the-repository-up-kipu-init)
+- **`kipu watch`** — the goal map kept on the terminal it runs in, from the npm package alone. It shows what waits for you on top and redraws when a record changes. Arrows move between rows, Enter opens that record in a framed box, `f` folds next actions, `q` quits. It never draws wider or taller than the screen, and the terminal is restored on quit or on a signal. `--once` prints the map once. [goal-map.md](docs/goal-map.md#in-a-terminal-kipu-watch)
+- **Inspect one record**:
+  - `kipu show <id> [--kind work|decision]` on the CLI.
+  - `search_records` with `id` over MCP.
+  - Enter on a row in the Claude Code pane.
+
+  A decision shows its reason, alternatives, files, who decided with the evidence quote, and its replacement chain: up to 10 links on either side, with how many more there are. A work shows its state, the decisions in force and its recent history.
+- The agent instructions now ask the agent to record each of several things the user lists as its own work item, so none drops off the map.
+
+### Changed
+
+- The pane marks the open row, frames the record in the lane's colour, closes it on Enter again or `x`, and fits every row to the pane's width.
+
+## 0.1.0 — 2026-11-28
+
+First release: the MCP server (`resume_context`, `set_work_context`, `record_decision`, `supersede_decision`, `search_records`, `find_evidence`), the CLI, the Claude Code and Codex hooks, the Claude Code plugin, and the goal map pane.
