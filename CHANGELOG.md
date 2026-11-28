@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The README opens with Claude Code and the goal map side by side: a new idea becomes its own lane as you talk, and the opened decision shows the user's call with the quote and what it replaced (`assets/agent-demo.gif`). The `kipu watch` demo moves next to the watch paragraph.
+
 ## 0.2.2 — 2026-11-28
 
 Fixes for a first run from npm, found by trying it as a newcomer.
