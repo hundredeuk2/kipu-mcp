@@ -14,9 +14,10 @@ It reads like a git graph: newest record on top, one row per record with its tim
 
 | mark | meaning |
 |---|---|
-| `◉` | an open work's current state (its row shows the next action) |
-| `●` | a record: the work created, a state or next-action change, a decision recorded or superseded |
-| `○` | a record whose link to its goal was written later, or an open work with no record for days |
+| `◉` | an active or blocked work's current state (its row shows the next action) |
+| `○` | the same, gone quiet: no record for three days, or commits on a later day than its last record |
+| `●` | a record: the work created, a state or next-action change, a decision recorded or superseded; also a paused work's current state |
+| `○` (on a record) | its link to its goal was written later than the work, or a replacement's transition time was not recorded |
 | `■` / `✕` | a finished work (it merges back into its goal one row later) / a dropped one (it stops) |
 | `◆` | where the ledger started |
 | `│` `├─╯` | a work's line, and where it branches off or merges back into its goal |

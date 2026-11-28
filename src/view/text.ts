@@ -80,7 +80,8 @@ export function textGraph(layout:Layout, graph:GoalGraph, copy:typeof viewCopy=v
   for(const n of layout.nodes){
     const work=works.get(n.work);
     const {kind:label,title}=nodeLabel(n,graph,copy);
-    const end=work?.status==='done'?'■':work?.status==='dropped'?'✕':n.current&&(work?.status==='active'||work?.status==='blocked')?'◉':'●';
+    // an active or blocked work that has gone quiet (no record for days, or commits on a later day) is hollow
+    const end=work?.status==='done'?'■':work?.status==='dropped'?'✕':n.current&&(work?.status==='active'||work?.status==='blocked')?(n.uncertain?'○':'◉'):'●';
     const mark=n.kind==='ledger_start'?'◆':n.kind==='work_current'?end:n.uncertain?'○':'●';
     nodeAt.set(rowOf(n.y),{work:n.work,kind:n.kind,label:n.kind==='work_current'&&work?copy.statuses[work.status]:label,title,at:n.at,lane:laneOf(n.x),glyph:mark,head:false});
   }

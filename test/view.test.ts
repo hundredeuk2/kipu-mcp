@@ -32,6 +32,20 @@ describe('the graph model a panel reads',()=>{
   const g=await fixture('unknown-kind');expect(layoutGoalMap(g).ignoredEvents).toBe(1);
   expect(rowsOf(g).some(r=>r.node?.kind==='future_goal_reconciled')).toBe(false);
  });
+ it('draws each kind of point with its mark; an active or blocked work gone quiet is hollow',async()=>{
+  const at=(h:number)=>new Date(Date.parse('2026-11-20T00:00:00.000Z')+h*3600000).toISOString();
+  const work=(id:string,status:string,last:number)=>({id,purpose:id,status,parent:null,replaced_by:null,next_action:'n',created_at:at(0),updated_at:at(last),top_level_confirmed:true,last_event_at:at(last),parent_linked_late:false});
+  const created=(id:string)=>({at:at(0),kind:'work_created',work:id,ref:null,from:null,to:'active',reason:'',client:'cli'});
+  const ids=['fresh','quiet','later-commit','same-day','held','paused','done','dropped'];
+  const status:Record<string,string>={held:'blocked',paused:'paused',done:'done',dropped:'dropped'};
+  const last:Record<string,number>={quiet:0,'later-commit':1};
+  const base={version:1,minor:1,root:'r',generated_at:at(100),decisions:[],coverage:{ledger_started_at:at(0)}};
+  const g=parseGraph({...base,works:ids.map(id=>work(id,status[id]??'active',last[id]??99)),events:ids.map(created),activity:[{date:at(1).slice(0,10),commits:1,commits_linked:0,ledger_events:0},{date:at(30).slice(0,10),commits:1,commits_linked:0,ledger_events:0}]});
+  const marks=Object.fromEntries(textGraph(layoutGoalMap(g,Date.parse(at(100))),g).rows.filter(r=>r.node?.kind==='work_current').map(r=>[r.node!.work,r.node!.glyph]));
+  // fresh: recorded hours ago; quiet: four days without a record; later-commit: a commit on a day after its last record
+  expect(marks).toEqual({fresh:'◉',quiet:'○','later-commit':'○','same-day':'◉',held:'◉',paused:'●',done:'■',dropped:'✕'});
+  expect(textGraph(layoutGoalMap(g,Date.parse(at(100))),g).rows.at(-1)!.node!.glyph).toBe('◆');
+ });
  it('integrates goalGraph v1.1, graph --json, the rows, and dev usage',async()=>{
   const world=await makeWorld({logs:false}),ledger=new Ledger(world.root,{logs:world.logs}),cli=join(PKG_DIR,'src/cli/main.ts');
   await ledger.setWorkContext({work_id:'goal',purpose:'Integration goal',top_level:true},'cli');
