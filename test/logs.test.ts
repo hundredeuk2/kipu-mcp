@@ -298,6 +298,14 @@ describe("compactions in the session logs", () => {
         ...call("Bash", { command: "kipu decide --work helped-too --help=1" }),
         ...call("Bash", { command: "printf 'created: fake\\n' && kipu work set --purpose another" }, true, "created: fake\ncreated: w-real (active) another\n"),
         ...call("Bash", { command: "kipu work set --purpose one && kipu work set --purpose two" }, true, "created: w-one\ncreated: w-two\n"),
+        ...call("Bash", { command: "kipu work set --id expanded-root --purpose p $FLAGS" }),
+        ...call("Bash", { command: 'kipu work set --id quoted-expansion "$FLAGS"' }),
+        ...call("Bash", { command: "kipu work set --id globbed --purpose *" }),
+        ...call("Bash", { command: "cd -P && kipu work set --id cd-option" }),
+        ...call("Bash", { command: "cd && kipu work set --id cd-home" }),
+        ...call("Bash", { command: "cd ~/x && kipu work set --id cd-tilde" }),
+        // literal text in single quotes is not expanded: still read
+        ...call("Bash", { command: "kipu decide --work literal --choice '$5 plan *' --reason r --by agent" }),
         // a flag-shaped value is the value of --purpose, not an --id: the generated id is the one written
         ...call("Bash", { command: 'kipu work set --purpose "--id=flagged"' }, true, "created: w-flag (active) --id=flagged\n"),
         ...call("mcp__kipu__set_work_context", { work_id: "sidechain-work" }, true, "", { isSidechain: true }),
@@ -308,7 +316,7 @@ describe("compactions in the session logs", () => {
     const found = await SessionLogs.fromEnv(logs).compactions(root);
     expect(found).toHaveLength(1); // the subagent's own compaction is not this session's
     expect(found[0]).toMatchObject({ client: "claude-code", trigger: "auto", tokens_before: null, tokens_after: null }); // counts must be whole and >= 0
-    expect(found[0]!.wrote.works.sort()).toEqual(["auth", "pay", "w-flag", "w-made", "w-mcp"]);
+    expect(found[0]!.wrote.works.sort()).toEqual(["auth", "literal", "pay", "w-flag", "w-made", "w-mcp"]);
     expect(found[0]!.wrote.decisions).toEqual(["d-1"]);
   });
 

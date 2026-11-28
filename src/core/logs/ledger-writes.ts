@@ -4,8 +4,7 @@
 // more than it knows, a missing one only says less. So a shell command is read only when it is a plain `&&` chain
 // of simple commands, where the whole command succeeding means every part of it ran and succeeded.
 
-import { homedir } from "node:os";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, resolve } from "node:path";
 import { CLI_NAME, ENV_ROOT } from "../../name.ts";
 import { CLI_BOOLEAN_FLAGS } from "../cli-flags.ts";
 
@@ -71,9 +70,10 @@ export class LedgerWrites {
     let dir = cwd;
     for (const words of chain) {
       if (words[0] === "cd") {
-        const to = words[1] ?? "~";
-        if (words.length > 2 || to === "-" || to.includes("$") || (to.startsWith("~") && to !== "~" && !to.startsWith("~/"))) return;
-        dir = to === "~" || to.startsWith("~/") ? join(homedir(), to.slice(1)) : isAbsolute(to) ? to : resolve(dir, to);
+        // one plain directory: not an option (cd -P goes home), not the shell's home (~ or none: its HOME, not ours)
+        const to = words[1];
+        if (words.length !== 2 || !to || to.startsWith("-") || to.startsWith("~")) return;
+        dir = isAbsolute(to) ? to : resolve(dir, to);
         continue;
       }
       let i = 0;
@@ -89,7 +89,7 @@ export class LedgerWrites {
       const flags = LedgerWrites.options(rest.slice(write.words.length));
       if (!flags || flags.has("root") || flags.has("help")) continue; // another ledger, or only the usage text
       const id = flags.get(write.flag) ?? (write.flag === "id" && calls.length === 1 ? LedgerWrites.createdId(output) : undefined);
-      if (id && !id.includes("$")) LedgerWrites.add(into[write.kind], id);
+      if (id) LedgerWrites.add(into[write.kind], id);
     }
   }
 
@@ -140,7 +140,8 @@ export class LedgerWrites {
   /**
    * A command line as the simple commands of a plain `&&` chain, each as words with quotes removed (backslash line
    * continuations joined), or null for anything else: `;`, `||`, `|`, `&`, a line break, a heredoc or redirect,
-   * `(`, `)`, `{`, `}`, a comment, command substitution, or an unclosed quote. Only in a plain `&&` chain does the
+   * `(`, `)`, `{`, `}`, a comment, any expansion (`$` outside single quotes, a glob `*` `?` `[`) since its words are
+   * not known until the shell runs, or an unclosed quote. Only in a plain `&&` chain does the
    * whole command succeeding mean that every part ran and succeeded. Not a shell: it only has to find the CLI.
    */
   static segments(command: string): string[][] | null {
@@ -159,7 +160,7 @@ export class LedgerWrites {
       const ch = text[k]!;
       if (quote) {
         if (ch === quote) quote = null;
-        else if (quote === '"' && (ch === "`" || (ch === "$" && text[k + 1] === "("))) return null;
+        else if (quote === '"' && (ch === "`" || ch === "$")) return null; // expanded inside double quotes
         else if (ch === "\\" && quote === '"' && k + 1 < text.length) word += text[++k];
         else word += ch;
         continue;
@@ -177,7 +178,7 @@ export class LedgerWrites {
         if (!words.length) return null;
         out.push(words);
         words = [];
-      } else if (";|&\n\r<>(){}`".includes(ch) || (ch === "#" && !inWord) || (ch === "$" && text[k + 1] === "(")) return null;
+      } else if (";|&\n\r<>(){}`$*?[".includes(ch) || (ch === "#" && !inWord)) return null;
       else {
         word += ch;
         inWord = true;
