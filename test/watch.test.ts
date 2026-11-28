@@ -242,6 +242,7 @@ describe("watch: bounds, keys and timing", () => {
     expect(d.waiting).toBe(false);
     expect(d.feed("\x1bx")).toEqual(["escape", "x"]);
     expect(d.feed("\x1b[99Z")).toEqual([]); // unknown sequences are dropped whole
+    expect(d.feed("\x1b[\x03")).toEqual(["interrupt"]); // Ctrl-C inside an unfinished sequence still quits
   });
 
   it("keys typed together are all handled: j then q in one read quits", async () => {

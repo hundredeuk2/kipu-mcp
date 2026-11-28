@@ -52,7 +52,11 @@ export class KeyDecoder {
       }
       // CSI: parameters then one final byte (@ to ~); SS3: one byte
       let end = i + 2;
-      if (intro === "[") while (end < text.length && !/[@-~]/.test(text[end]!)) end++;
+      if (intro === "[") while (end < text.length && !/[@-~\x00-\x1f]/.test(text[end]!)) end++;
+      if (end < text.length && /[\x00-\x1f]/.test(text[end]!)) {
+        i = end; // a control key (Ctrl-C) cuts an unfinished sequence short: drop it, handle the key
+        continue;
+      }
       if (end >= text.length) {
         this.#pending = text.slice(i);
         break;
