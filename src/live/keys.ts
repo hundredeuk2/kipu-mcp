@@ -1,5 +1,7 @@
 // Keys from a terminal's input stream. One read can hold several keys ("jq"), and an escape sequence can arrive cut
 // in two; the decoder keeps what is incomplete and hands out whole keys, by name for the ones that are sequences.
+// A read ending in Esc cannot say whether it is the Esc key or the start of a sequence: it waits, and the caller
+// flushes it as Esc when nothing follows within a moment.
 
 export type Key = "up" | "down" | "pageup" | "pagedown" | "home" | "end" | "enter" | "escape" | "interrupt" | (string & {});
 
@@ -40,9 +42,7 @@ export class KeyDecoder {
       }
       const intro = text[i + 1];
       if (intro === undefined) {
-        // Esc pressed on its own arrives alone; at the end of a longer read it may be a sequence cut in two
-        if (text === "\x1b") keys.push("escape");
-        else this.#pending = "\x1b";
+        this.#pending = "\x1b"; // Esc, or a sequence cut right after it: flush() decides
         break;
       }
       if (intro !== "[" && intro !== "O") {
@@ -62,5 +62,17 @@ export class KeyDecoder {
       i = end + 1;
     }
     return keys;
+  }
+
+  /** Whether a lone Esc is waiting: the caller flushes it after a moment with no more input. */
+  get waiting(): boolean {
+    return this.#pending === "\x1b";
+  }
+
+  /** What is still waiting, as keys: a lone Esc is the Esc key; a cut sequence that never finished is dropped. */
+  flush(): Key[] {
+    const lone = this.#pending === "\x1b";
+    this.#pending = "";
+    return lone ? ["escape"] : [];
   }
 }

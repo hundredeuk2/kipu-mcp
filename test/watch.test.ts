@@ -229,7 +229,15 @@ describe("watch: bounds, keys and timing", () => {
     expect(d.feed("\x1b[1~\x1b[4~\x1bOH\x1b[F\x1b[5~\x1b[6~")).toEqual(["home", "end", "home", "end", "pageup", "pagedown"]);
     expect(d.feed("j\x03")).toEqual(["j", "interrupt"]);
     expect(d.feed("\r")).toEqual(["enter"]);
-    expect(d.feed("\x1b")).toEqual(["escape"]);
+    // a read ending in Esc waits: the rest of a sequence may follow, else flush() makes it the Esc key
+    expect(d.feed("\x1b")).toEqual([]);
+    expect(d.feed("[B")).toEqual(["down"]);
+    expect(d.feed("\x1b")).toEqual([]);
+    expect(d.feed("OB")).toEqual(["down"]);
+    expect(d.feed("j\x1b")).toEqual(["j"]);
+    expect(d.waiting).toBe(true);
+    expect(d.flush()).toEqual(["escape"]);
+    expect(d.waiting).toBe(false);
     expect(d.feed("\x1bx")).toEqual(["escape", "x"]);
     expect(d.feed("\x1b[99Z")).toEqual([]); // unknown sequences are dropped whole
   });
@@ -308,7 +316,8 @@ describe("watch: bounds, keys and timing", () => {
     await settle();
     expect(shows).toBe(1);
     expect(term.screen.join("\n")).toContain("x close");
-    term.press("\x1b");
+    term.press("\x1b"); // Esc alone: after a moment with nothing following, it closes
+    await settle();
     await settle();
     expect(term.screen.join("\n")).not.toContain("x close");
     const before = term.screen[0];
@@ -340,5 +349,19 @@ describe("watch: bounds, keys and timing", () => {
     release();
     await settle();
     expect(term.out.length).toBe(frames);
+  });
+
+  it("an arrow cut right after Esc moves the selection and leaves the record open", async () => {
+    const { term, running } = await watching();
+    term.press("\r");
+    await settle();
+    expect(term.screen.join("\n")).toContain("x close");
+    term.press("\x1b");
+    term.press("[B"); // the rest of the arrow, before the Esc wait ends
+    await settle();
+    await settle();
+    expect(term.screen.join("\n")).toContain("x close");
+    term.press("q");
+    await running;
   });
 });

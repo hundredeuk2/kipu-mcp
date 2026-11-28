@@ -88,6 +88,8 @@ export class ProcessTerminal implements Terminal {
 
 export interface WatchOptions {
   pollMs?: number;
+  /** how long a lone Esc waits for the rest of a sequence before it counts as the Esc key */
+  escapeMs?: number;
   setInterval?: (fn: () => void, ms: number) => unknown;
   clearInterval?: (handle: unknown) => void;
 }
@@ -116,6 +118,7 @@ export class MapWatch {
   /** keys are handled one after another, in the order typed */
   #keys: Promise<void> = Promise.resolve();
   #stopped = false;
+  #escape: ReturnType<typeof setTimeout> | undefined;
   #done: (() => void) | null = null;
 
   constructor(reader: MapReader, ledger: Ledger, terminal: Terminal, palette: Palette, opts: WatchOptions = {}) {
@@ -123,7 +126,7 @@ export class MapWatch {
     this.#ledger = ledger;
     this.#term = terminal;
     this.#palette = palette;
-    this.#opts = { pollMs: opts.pollMs ?? 2_000, setInterval: opts.setInterval ?? ((fn, ms) => setInterval(fn, ms)), clearInterval: opts.clearInterval ?? ((h) => clearInterval(h as NodeJS.Timeout)) };
+    this.#opts = { pollMs: opts.pollMs ?? 2_000, escapeMs: opts.escapeMs ?? 50, setInterval: opts.setInterval ?? ((fn, ms) => setInterval(fn, ms)), clearInterval: opts.clearInterval ?? ((h) => clearInterval(h as NodeJS.Timeout)) };
   }
 
   /** Draw until the person quits (q or Ctrl-C) or a signal ends it. */
@@ -133,7 +136,9 @@ export class MapWatch {
     try {
       this.#term.onEnd(() => this.#quit());
       this.#term.onKey((chunk) => {
-        for (const key of this.#decoder.feed(chunk)) this.#keys = this.#keys.then(() => this.key(key)).catch((error) => this.#fail(error));
+        clearTimeout(this.#escape); // more input: a waiting Esc may be the start of a sequence after all
+        this.#queue(this.#decoder.feed(chunk));
+        if (this.#decoder.waiting) this.#escape = setTimeout(() => this.#queue(this.#decoder.flush()), this.#opts.escapeMs);
       });
       this.#term.onResize(() => {
         this.#select(this.#selected); // a shorter screen keeps the selected row on the page
@@ -151,7 +156,12 @@ export class MapWatch {
     }
   }
 
+  #queue(keys: Key[]) {
+    for (const key of keys) this.#keys = this.#keys.then(() => this.key(key)).catch((error) => this.#fail(error));
+  }
+
   #quit() {
+    clearTimeout(this.#escape);
     this.#stopped = true;
     this.#seq++; // a record still opening is not drawn
     this.#done?.();
