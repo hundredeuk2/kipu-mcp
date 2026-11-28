@@ -23,7 +23,7 @@ claude mcp add --transport stdio --scope local kipu -- npx -y @hundredeuk2/kipu-
 npx -y --package @hundredeuk2/kipu-mcp kipu init
 ```
 
-`kipu init` tells your agent to use it and keeps it in front of the agent: it adds the block below to `CLAUDE.md`, and hooks that put a summary at the start of each session — again right after a compaction — and check, before the agent stops, that this session's commits are recorded. It changes only what is missing; `--dry-run` shows what it would do, `--client codex` or `all` sets Codex up too.
+`kipu init` tells your agent to use it and keeps it in front of the agent: it adds the block below to `CLAUDE.md`, and hooks that put a summary in front of the agent when a session starts (the hook runs again after a compaction) and check, before the agent stops, that this session's commits are recorded. It changes only what is missing; `--dry-run` shows what it would do, `--client codex` or `all` sets Codex up too.
 
 Codex, Claude Desktop, sharing it with your team, and the Claude Code plugin: [docs/install.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md).
 

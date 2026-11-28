@@ -1,7 +1,10 @@
 // Commands for the hosts around the ledger: the agent hooks and the map a panel polls.
 // None of them fails because there is no repository where a ledger command would.
 
-import { CLI_NAME, MCP_SERVER_NAME, NO_REPO_MESSAGE, PACKAGE_NAME, resolveRoot } from "../../core/index.ts";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { findRepoRoot, NO_REPO_MESSAGE, resolveRoot } from "../../core/index.ts";
+import { CLI_NAME, ENV_ROOT, MCP_SERVER_NAME, PACKAGE_NAME } from "../../name.ts";
 import { SessionStartHook, StopHook, type AgentHook } from "../../hook/hooks.ts";
 import { UsageError, type CliArgs } from "../args.ts";
 import { CliCommand, type CliIo } from "../command.ts";
@@ -57,14 +60,16 @@ export class InitCommand extends CliCommand {
   ];
 
   async execute(args: CliArgs, io: CliIo): Promise<number> {
-    const root = resolveRoot(io.cwd, args.one("root"), io.env);
+    // the files clients read live in this checkout, even a linked worktree (whose ledger is the main checkout's)
+    const given = args.one("root") || io.env[ENV_ROOT];
+    const root = given ? resolve(io.cwd, given) : findRepoRoot(io.cwd);
     if (!root) {
       io.err(`${NO_REPO_MESSAGE}\n`);
       return 2;
     }
     const client = args.one("client") ?? "claude";
     if (client !== "claude" && client !== "codex" && client !== "all") throw new UsageError("init --client accepts claude, codex or all");
-    const setup = new ProjectSetup(root, { client: client as SetupClient, shared: args.has("shared"), path: io.env.PATH, home: io.env.HOME });
+    const setup = new ProjectSetup(root, { client: client as SetupClient, shared: args.has("shared"), path: io.env.PATH ?? io.env.Path, claudeConfig: io.env.CLAUDE_CONFIG_DIR || join(io.env.HOME ?? io.env.USERPROFILE ?? homedir(), ".claude"), platform: process.platform });
     let changes;
     try {
       changes = args.has("dry-run") ? setup.plan() : await setup.apply(root);
@@ -76,10 +81,10 @@ export class InitCommand extends CliCommand {
     const verb = { create: args.has("dry-run") ? "would create" : "created", update: args.has("dry-run") ? "would update" : "updated", unchanged: "unchanged" } as const;
     const lines = changes.map((c) => `${verb[c.action].padEnd(13)}${c.path} — ${c.note}`);
     const server = `npx -y ${PACKAGE_NAME}`;
-    const plugin = changes.some((c) => c.note.includes("plugin is enabled"))
+    const plugin = changes.some((c) => c.plugin)
     if (client !== "codex" && !plugin) lines.push("", `Claude Code: connect the server once if you have not (claude mcp add --transport stdio --scope local ${MCP_SERVER_NAME} -- ${server}); new sessions pick up the hooks.`);
     if (client !== "claude") lines.push("", `Codex: add the server (codex mcp add ${MCP_SERVER_NAME} -- ${server}) and trust the two hooks in /hooks; Codex skips hooks it has not been told to trust.`);
-    if (setup.cli !== CLI_NAME) lines.push("", `The hooks run ${setup.cli}. Install it once (npm install -g ${PACKAGE_NAME}) so they start without a download, then run init again.`);
+    if (setup.cli !== CLI_NAME) lines.push("", `The hooks run ${setup.cli}. Install it once (npm install -g ${PACKAGE_NAME}) so they start without npx resolving the package each time, then run init again: it switches them over.`);
     io.out(`${lines.join("\n")}\n`);
     return 0;
   }

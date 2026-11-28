@@ -2,9 +2,9 @@
 // file: it reads what is there, says what it would change, and changes only that — never another part of the file,
 // never a file it cannot read safely. Running it again changes nothing.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, relative, sep } from "node:path";
 import { CLI_NAME, PACKAGE_NAME, PRODUCT_NAME } from "../name.ts";
 
 /** The block that tells an agent how to keep the ledger (also examples/AGENTS-snippet.md, kept equal by a test). */
@@ -24,6 +24,8 @@ export interface SetupChange {
   content?: string;
   /** one line for the person */
   note: string;
+  /** the hooks were left to the enabled plugin */
+  plugin?: boolean;
 }
 
 export abstract class SetupStep {
@@ -36,7 +38,31 @@ export abstract class SetupStep {
   /** What this step would change, without changing anything. Throws a SetupError when the file cannot be read safely. */
   abstract plan(): SetupChange;
 
+  /**
+   * The file's text, or null when it does not exist. A link on the way (the file or a folder above it) that leads
+   * out of the repository, or to nothing, is refused: setting the repository up never writes anywhere else.
+   */
   protected read(rel: string): string | null {
+    const root = realpathSync(this.root);
+    let at = this.root;
+    for (const part of rel.split(/[\\/]/)) {
+      at = join(at, part);
+      let link: boolean;
+      try {
+        link = lstatSync(at).isSymbolicLink();
+      } catch {
+        break; // missing from here on: it will be created inside the repository
+      }
+      if (!link) continue;
+      let target: string;
+      try {
+        target = realpathSync(at);
+      } catch {
+        throw new SetupError(`${rel}: ${relative(this.root, at)} is a link to nothing; remove it or point it inside the repository`);
+      }
+      const inside = relative(root, target);
+      if (inside.startsWith(`..${sep}`) || inside === ".." || inside.startsWith(sep) || /^[A-Za-z]:/.test(inside)) throw new SetupError(`${rel}: ${relative(this.root, at)} links outside the repository (${target}); init only writes inside it`);
+    }
     const path = join(this.root, rel);
     return existsSync(path) ? readFileSync(path, "utf8") : null;
   }
@@ -58,29 +84,47 @@ export class InstructionsStep extends SetupStep {
     const heading = AGENT_INSTRUCTIONS.split("\n")[0]!;
     if (now !== null && now.includes(heading)) return { path: this.#file, action: "unchanged", note: "instructions already there" };
     if (now === null) return { path: this.#file, action: "create", content: AGENT_INSTRUCTIONS, note: "agent instructions" };
-    const sep = now.endsWith("\n\n") ? "" : now.endsWith("\n") ? "\n" : "\n\n";
-    return { path: this.#file, action: "update", content: `${now}${sep}${AGENT_INSTRUCTIONS}`, note: "agent instructions appended" };
+    const eol = now.includes("\r\n") ? "\r\n" : "\n"; // a CRLF file stays CRLF
+    const sep = now.endsWith(eol + eol) ? "" : now.endsWith(eol) ? eol : eol + eol;
+    return { path: this.#file, action: "update", content: `${now}${sep}${AGENT_INSTRUCTIONS.replaceAll("\n", eol)}`, note: "agent instructions appended" };
   }
 }
 
-type HookEntry = { hooks?: Array<{ type?: string; command?: string }> };
+type HookEntry = { matcher?: string; hooks?: Array<{ type?: string; command?: string }> };
 type HookFile = { hooks?: Record<string, HookEntry[]> } & Record<string, unknown>;
 
 /**
  * The session-start and Stop hooks in a JSON hook file, the shape Claude Code settings and Codex hooks.json share.
  * The session-start hook runs at startup and again after a compaction, when the summary matters most. Other keys
- * and hooks in the file stay as they are; a hook already running the command is not added twice.
+ * and hooks in the file stay as they are; a hook already running the command is not added twice, and one this command
+ * wrote through npx becomes the installed command once it is installed.
  */
 export class HooksStep extends SetupStep {
   readonly #file: string;
   readonly #cli: string;
   readonly #label: string;
 
-  constructor(root: string, file: string, cli: string, label: string) {
+  readonly #also: string[];
+
+  /** `also`: other hook files of the same client whose hooks count as already there (read only) */
+  constructor(root: string, file: string, cli: string, label: string, also: string[] = []) {
     super(root);
     this.#file = file;
     this.#cli = cli;
     this.#label = label;
+    this.#also = also;
+  }
+
+  /** The hooks another file of the client has for an event; nothing when it is missing or unreadable. */
+  #elsewhere(event: string): HookEntry[] {
+    return this.#also.flatMap((rel) => {
+      try {
+        const list = (JSON.parse(readFileSync(join(this.root, rel), "utf8")) as HookFile).hooks?.[event];
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
+    });
   }
 
   plan(): SetupChange {
@@ -98,43 +142,80 @@ export class HooksStep extends SetupStep {
     if (data.hooks !== undefined && (typeof data.hooks !== "object" || data.hooks === null || Array.isArray(data.hooks))) throw new SetupError(`${this.#file}: "hooks" is not an object; fix it, then run init again`);
     const hooks: Record<string, HookEntry[]> = { ...(data.hooks ?? {}) };
     const added: string[] = [];
+    const upgraded: string[] = [];
     for (const [event, sub] of [["SessionStart", "session-start"], ["Stop", "stop"]] as const) {
-      const list = Array.isArray(hooks[event]) ? hooks[event]! : [];
-      const has = list.some((e) => Array.isArray(e?.hooks) && e.hooks.some((h) => typeof h?.command === "string" && h.command.includes(`hook ${sub}`) && h.command.includes(CLI_NAME)));
-      if (has) continue;
-      hooks[event] = [...list, { hooks: [{ type: "command", command: `${this.#cli} hook ${sub}` }] }];
+      if (hooks[event] !== undefined && !Array.isArray(hooks[event])) throw new SetupError(`${this.#file}: "hooks.${event}" is not a list; fix it, then run init again`);
+      const list = hooks[event] ?? [];
+      if (list.some((e) => !e || typeof e !== "object" || Array.isArray(e) || (e.hooks !== undefined && !Array.isArray(e.hooks)))) throw new SetupError(`${this.#file}: an entry in "hooks.${event}" is not an object with a "hooks" list; fix it, then run init again`);
+      const viaNpx = `${HooksStep.NPX} hook ${sub}`;
+      const mine = `${this.#cli} hook ${sub}`;
+      if (mine !== viaNpx && list.some((e) => e?.hooks?.some?.((h) => h?.command === viaNpx))) {
+        hooks[event] = list.map((e) => (e?.hooks?.some?.((h) => h?.command === viaNpx) ? { ...e, hooks: e.hooks!.map((h) => (h?.command === viaNpx ? { ...h, command: mine } : h)) } : e));
+        upgraded.push(event);
+        continue;
+      }
+      if ([...list, ...this.#elsewhere(event)].some((e) => HooksStep.covers(e, event, sub))) continue;
+      hooks[event] = [...list, { hooks: [{ type: "command", command: mine }] }];
       added.push(event);
     }
-    if (!added.length) return { path: this.#file, action: "unchanged", note: `${this.#label} hooks already there` };
-    return { path: this.#file, action: now === null ? "create" : "update", content: `${JSON.stringify({ ...data, hooks }, null, 2)}\n`, note: `${this.#label} hooks: ${added.join(", ")}` };
+    if (!added.length && !upgraded.length) return { path: this.#file, action: "unchanged", note: `${this.#label} hooks already there` };
+    const note = [added.length ? `${this.#label} hooks: ${added.join(", ")}` : "", upgraded.length ? `${upgraded.join(", ")} now run ${this.#cli} instead of npx` : ""].filter(Boolean).join("; ");
+    return { path: this.#file, action: now === null ? "create" : "update", content: `${JSON.stringify({ ...data, hooks }, null, 2)}\n`, note };
+  }
+
+  /** The command hooks run when the CLI is not installed. */
+  static readonly NPX = `npx -y --package ${PACKAGE_NAME} ${CLI_NAME}`;
+
+  /**
+   * Whether an entry already runs this hook: a command that starts with the CLI (by name or a path to it), or with
+   * node or a package runner that runs it (the package, the CLI, a checkout's build), followed by `hook <sub>`; or
+   * node running the plugin's hooks/run.mjs with `<sub>`. A command that only mentions it (echo …) does not count. A session-start entry
+   * scoped by a matcher that leaves out compaction does not count: the summary matters most then.
+   */
+  static covers(entry: HookEntry, event: string, sub: string): boolean {
+    if (!Array.isArray(entry?.hooks)) return false;
+    if (event === "SessionStart" && entry.matcher && entry.matcher !== "*" && !/compact/.test(entry.matcher)) return false;
+    return entry.hooks.some((h) => {
+      if (typeof h?.command !== "string" || (h.type !== undefined && h.type !== "command")) return false;
+      const words = h.command.trim().split(/\s+/).map((w) => w.replace(/^["']|["']$/g, ""));
+      const isCli = (w: string) => w === CLI_NAME || w.endsWith(`/${CLI_NAME}`);
+      const first = words[0] ?? "";
+      const runner = /(^|\/)(node|npx|bunx|pnpm|yarn)(\.exe)?$/.test(first);
+      const at = words.findIndex((w, i) => w === "hook" && words[i + 1] === sub);
+      if (at > 0 && (isCli(first) || (runner && words.slice(1, at).some((w) => isCli(w) || w === PACKAGE_NAME || w.startsWith(`${PACKAGE_NAME}@`) || /(^|\/)dist\/cli\/main\.js$/.test(w))))) return true;
+      const run = words.findIndex((w) => /(^|\/)hooks\/run\.mjs$/.test(w));
+      return runner && run > 0 && words[run + 1] === sub;
+    });
   }
 }
 
 /**
- * Claude Code's hooks, unless the product's plugin is enabled for this project or this user: the plugin runs the same
- * two hooks, and both would run.
+ * Claude Code's hooks, unless the product's plugin is enabled where this project runs: the plugin runs the same two
+ * hooks, and both would run. Enabled means after Claude Code's own order — user settings, then the project's shared,
+ * then its local ones, each key overriding the one before.
  */
 export class ClaudeHooksStep extends HooksStep {
   readonly #settings: string[];
   readonly #file: string;
 
-  /** `settings`: the files that may enable the plugin (the project's two, and the user's) */
-  constructor(root: string, file: string, cli: string, settings: string[]) {
-    super(root, file, cli, "Claude Code");
+  /** `settings`: the files that may enable the plugin, weakest first */
+  constructor(root: string, file: string, cli: string, settings: string[], also: string[]) {
+    super(root, file, cli, "Claude Code", also);
     this.#file = file;
     this.#settings = settings;
   }
 
   override plan(): SetupChange {
-    const plugin = this.#settings.find((path) => {
+    const enabled: Record<string, unknown> = {};
+    for (const path of this.#settings) {
       try {
-        const enabled = (JSON.parse(readFileSync(path, "utf8")) as { enabledPlugins?: Record<string, unknown> }).enabledPlugins ?? {};
-        return Object.entries(enabled).some(([id, on]) => on === true && id.startsWith(`${PRODUCT_NAME}@`));
+        Object.assign(enabled, (JSON.parse(readFileSync(path, "utf8")) as { enabledPlugins?: Record<string, unknown> }).enabledPlugins ?? {});
       } catch {
-        return false; // missing or unreadable: no plugin there
+        // missing or unreadable: it enables nothing
       }
-    });
-    if (plugin) return { path: this.#file, action: "unchanged", note: `the ${PRODUCT_NAME} plugin is enabled (${plugin}) and runs these hooks already` };
+    }
+    const plugin = Object.entries(enabled).find(([id, on]) => on === true && id.startsWith(`${PRODUCT_NAME}@`));
+    if (plugin) return { path: this.#file, action: "unchanged", note: `the ${PRODUCT_NAME} plugin (${plugin[0]}) is enabled and runs these hooks already`, plugin: true };
     return super.plan();
   }
 }
@@ -147,8 +228,10 @@ export interface SetupOptions {
   shared: boolean;
   /** the environment's PATH, to tell whether the CLI is installed */
   path: string | undefined;
-  /** the user's home, for their Claude Code settings */
-  home: string | undefined;
+  /** the folder of the user's Claude Code settings (CLAUDE_CONFIG_DIR, else ~/.claude) */
+  claudeConfig: string | undefined;
+  /** process.platform: which file names an installed CLI has */
+  platform: NodeJS.Platform;
 }
 
 /** The steps for a repository: instructions and hooks for each client asked for. */
@@ -157,26 +240,36 @@ export class ProjectSetup {
   readonly cli: string;
 
   constructor(root: string, opts: SetupOptions) {
-    this.cli = ProjectSetup.cliCommand(opts.path);
+    this.cli = ProjectSetup.cliCommand(opts.path, opts.platform);
     const claude = opts.client !== "codex";
     const codex = opts.client !== "claude";
     this.#steps = [
-      ...(claude ? [new InstructionsStep(root, "CLAUDE.md"), new ClaudeHooksStep(root, join(".claude", opts.shared ? "settings.json" : "settings.local.json"), this.cli, [join(root, ".claude", "settings.json"), join(root, ".claude", "settings.local.json"), ...(opts.home ? [join(opts.home, ".claude", "settings.json")] : [])])] : []),
+      ...(claude ? [new InstructionsStep(root, "CLAUDE.md"), ProjectSetup.#claudeHooks(root, opts, this.cli)] : []),
       ...(codex ? [new InstructionsStep(root, "AGENTS.md"), new HooksStep(root, join(".codex", "hooks.json"), this.cli, "Codex")] : []),
     ];
   }
 
+  static #claudeHooks(root: string, opts: SetupOptions, cli: string): ClaudeHooksStep {
+    const [mine, other] = opts.shared ? ["settings.json", "settings.local.json"] : ["settings.local.json", "settings.json"];
+    const settings = [...(opts.claudeConfig ? [join(opts.claudeConfig, "settings.json")] : []), join(root, ".claude", "settings.json"), join(root, ".claude", "settings.local.json")];
+    return new ClaudeHooksStep(root, join(".claude", mine), cli, settings, [join(".claude", other)]);
+  }
+
   /** The installed CLI when it is on PATH (hooks run often: no download each time), else npx. */
-  static cliCommand(path: string | undefined): string {
-    const installed = (path ?? "").split(delimiter).some((dir) => {
-      if (!dir) return false;
+  static cliCommand(path: string | undefined, platform: NodeJS.Platform): string {
+    const windows = platform === "win32";
+    const names = windows ? [`${CLI_NAME}.cmd`, `${CLI_NAME}.exe`, `${CLI_NAME}.ps1`] : [CLI_NAME];
+    const runnable = (file: string) => {
       try {
-        return statSync(join(dir, CLI_NAME)).isFile() || statSync(join(dir, `${CLI_NAME}.cmd`)).isFile();
+        if (!statSync(file).isFile()) return false;
+        if (!windows) accessSync(file, constants.X_OK);
+        return true;
       } catch {
         return false;
       }
-    });
-    return installed ? CLI_NAME : `npx -y --package ${PACKAGE_NAME} ${CLI_NAME}`;
+    };
+    const installed = (path ?? "").split(windows ? ";" : delimiter).some((dir) => dir && names.some((n) => runnable(join(dir, n))));
+    return installed ? CLI_NAME : HooksStep.NPX;
   }
 
   plan(): SetupChange[] {

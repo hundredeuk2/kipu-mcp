@@ -23,7 +23,7 @@ claude mcp add --transport stdio --scope local kipu -- npx -y @hundredeuk2/kipu-
 npx -y --package @hundredeuk2/kipu-mcp kipu init
 ```
 
-`kipu init`은 에이전트가 kipu를 쓰도록 알려 주고 계속 떠올리게 합니다. `CLAUDE.md`에 아래 안내를 넣고, 세션을 시작할 때와 compact 직후에 요약을 넣어 주는 훅, 에이전트가 응답을 마치기 전에 이 세션의 커밋이 기록됐는지 점검하는 훅을 설치합니다. 빠진 것만 바꾸고, `--dry-run`이면 바꿀 내용만 보여 주며, `--client codex`나 `all`이면 Codex도 함께 설정합니다.
+`kipu init`은 에이전트가 kipu를 쓰도록 알려 주고 계속 떠올리게 합니다. `CLAUDE.md`에 아래 안내를 넣고, 세션을 시작할 때 요약을 넣어 주는 훅(compact 뒤에도 다시 실행됩니다), 에이전트가 응답을 마치기 전에 이 세션의 커밋이 기록됐는지 점검하는 훅을 설치합니다. 빠진 것만 바꾸고, `--dry-run`이면 바꿀 내용만 보여 주며, `--client codex`나 `all`이면 Codex도 함께 설정합니다.
 
 Codex, Claude Desktop, 팀과 함께 쓰기, Claude Code 플러그인(세션 시작 요약과 응답을 마치기 전 점검이 함께 설치됨): [docs/install.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md) (영어).
 
