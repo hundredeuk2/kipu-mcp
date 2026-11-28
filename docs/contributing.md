@@ -34,7 +34,7 @@ The name `kipu` comes from `PRODUCT_NAME` in `src/name.ts`; the code derives eve
 
 The version lives in `src/name.ts`, `package.json` (and its lockfile, via `npm install --package-lock-only`), `server.json` (`version` and the package's `version`), and both plugin manifests; `test/structure.test.ts` checks they agree. Add the release to `CHANGELOG.md`.
 
-1. Merge to `main`, then from a clean checkout: `rm -rf dist && npm run build && npm test`, and `npm pack --dry-run` to see what ships.
+1. Merge to `main`, then from a clean checkout: `npm ci && rm -rf dist && npm run build && npm test`, and `npm pack --dry-run` to see what ships.
 2. `npm publish --access public` (the maintainer; npm asks for two-factor authentication in the browser).
 3. Tag it: `git tag -a v<version> -m "<version>"` and push the tag.
 4. The MCP Registry (`server.json`, name `io.github.hundredeuk2/kipu-mcp`): once npm lists the version with its `mcpName`, run `mcp-publisher login github` (a device code for the maintainer's GitHub account), then `mcp-publisher publish`. Install the tool with `brew install mcp-publisher`.
