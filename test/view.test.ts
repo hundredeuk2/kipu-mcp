@@ -38,9 +38,10 @@ describe('the graph model a panel reads',()=>{
   const created=(id:string)=>({at:at(0),kind:'work_created',work:id,ref:null,from:null,to:'active',reason:'',client:'cli'});
   const ids=['fresh','quiet','later-commit','same-day','held','paused','done','dropped'];
   const status:Record<string,string>={held:'blocked',paused:'paused',done:'done',dropped:'dropped'};
-  const last:Record<string,number>={quiet:0,'later-commit':1};
+  // now is hour 100; 'later-commit' is 40 hours old (inside three days) with a commit the next day, 'same-day' has a commit on its own day
+  const last:Record<string,number>={quiet:0,'later-commit':60};
   const base={version:1,minor:1,root:'r',generated_at:at(100),decisions:[],coverage:{ledger_started_at:at(0)}};
-  const g=parseGraph({...base,works:ids.map(id=>work(id,status[id]??'active',last[id]??99)),events:ids.map(created),activity:[{date:at(1).slice(0,10),commits:1,commits_linked:0,ledger_events:0},{date:at(30).slice(0,10),commits:1,commits_linked:0,ledger_events:0}]});
+  const g=parseGraph({...base,works:ids.map(id=>work(id,status[id]??'active',last[id]??99)),events:ids.map(created),activity:[{date:at(84).slice(0,10),commits:1,commits_linked:0,ledger_events:0},{date:at(99).slice(0,10),commits:1,commits_linked:0,ledger_events:0}]});
   const marks=Object.fromEntries(textGraph(layoutGoalMap(g,Date.parse(at(100))),g).rows.filter(r=>r.node?.kind==='work_current').map(r=>[r.node!.work,r.node!.glyph]));
   // fresh: recorded hours ago; quiet: four days without a record; later-commit: a commit on a day after its last record
   expect(marks).toEqual({fresh:'◉',quiet:'○','later-commit':'○','same-day':'◉',held:'◉',paused:'●',done:'■',dropped:'✕'});

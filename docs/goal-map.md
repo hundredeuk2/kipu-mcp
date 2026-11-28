@@ -15,7 +15,7 @@ It reads like a git graph: newest record on top, one row per record with its tim
 | mark | meaning |
 |---|---|
 | `◉` | an active or blocked work's current state (its row shows the next action) |
-| `○` | the same, gone quiet: no record for three days, or commits on a later day than its last record |
+| `○` | the same, gone quiet: no record for three days (a graph with git activity, `graph --json`, also counts commits on a later day than its last record; the pane skips git to stay fast) |
 | `●` | a record: the work created, a state or next-action change, a decision recorded or superseded; also a paused work's current state |
 | `○` (on a record) | its link to its goal was written later than the work, or a replacement's transition time was not recorded |
 | `■` / `✕` | a finished work (it merges back into its goal one row later) / a dropped one (it stops) |
