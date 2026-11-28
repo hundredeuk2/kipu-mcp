@@ -267,7 +267,7 @@ describe("compactions in the session logs", () => {
       join(dir, "cli-session.jsonl"),
       [
         line({ type: "user", uuid: "u", message: { role: "user", content: "go" } }),
-        ...call("Bash", { command: 'cd x && kipu work set --id "pay" --purpose "fix --id wrong bug"' }),
+        ...call("Bash", { command: 'cd ./x && kipu work set --id "pay" --purpose "fix --id wrong bug"' }),
         ...call("Bash", { command: 'node "/some checkout/dist/cli/main.js" supersede --choice z \\\n  --old d-1' }),
         ...call("Bash", { command: "kipu work set --purpose new" }, true, "created: w-made\n"),
         ...call("mcp__kipu__record_decision", { work_id: "auth", choice: "c" }),
@@ -304,6 +304,7 @@ describe("compactions in the session logs", () => {
         ...call("Bash", { command: "cd -P && kipu work set --id cd-option" }),
         ...call("Bash", { command: "cd && kipu work set --id cd-home" }),
         ...call("Bash", { command: "cd ~/x && kipu work set --id cd-tilde" }),
+        ...call("Bash", { command: "cd x && kipu work set --id cd-bare-name" }), // CDPATH may send it elsewhere
         // literal text in single quotes is not expanded: still read
         ...call("Bash", { command: "kipu decide --work literal --choice '$5 plan *' --reason r --by agent" }),
         // a flag-shaped value is the value of --purpose, not an --id: the generated id is the one written

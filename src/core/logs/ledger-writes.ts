@@ -70,9 +70,11 @@ export class LedgerWrites {
     let dir = cwd;
     for (const words of chain) {
       if (words[0] === "cd") {
-        // one plain directory: not an option (cd -P goes home), not the shell's home (~ or none: its HOME, not ours)
+        // one plain directory: not an option (cd -P goes home), not the shell's home (~ or none: its HOME, not ours), and
+        // absolute or ./ ../ relative, since a bare name is looked up in CDPATH first
         const to = words[1];
-        if (words.length !== 2 || !to || to.startsWith("-") || to.startsWith("~")) return;
+        const plain = !!to && (isAbsolute(to) || to === "." || to === ".." || to.startsWith("./") || to.startsWith("../"));
+        if (words.length !== 2 || !plain) return;
         dir = isAbsolute(to) ? to : resolve(dir, to);
         continue;
       }
