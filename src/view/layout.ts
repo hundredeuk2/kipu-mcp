@@ -99,8 +99,9 @@ export function layoutGoalMap(g:GoalGraph, now=Date.now()) {
     route.sort((a,b)=>a.order-b.order||a.y-b.y);
     for(let i=1;i<route.length;i++){const a=route[i-1]!,b=route[i]!,old=byFrom.get(w.id),pre=incoming&&b.order<=incoming.order;
       const parentLink=parentLinks.find(l=>l.to===w.id),unrecordedUntil=parentLink?.kind==='parent-late'?(parentLink.at?Date.parse(parentLink.at):Infinity):Date.parse(w.created_at);
+      // dotted only up to the moment the structure was recorded: records written in that same moment are solid
       const missingConnector=incoming?.at===null&&(a.id==='fork-'+incoming.from||b.id==='fork-'+incoming.from);
-      edges.push({from:w.id,to:w.id,x1:a.x,y1:a.y,x2:b.x,y2:b.y,kind:missingConnector?'uncertain':pre?'preparation':old&&a.order>=old.order?'former':b.order<=unrecordedUntil?'structure-unrecorded':a.x===base(w.id)&&b.x===base(w.id)?(works.get(terminal(w.id))?.parent?'life':'trunk'):'life'});}
+      edges.push({from:w.id,to:w.id,x1:a.x,y1:a.y,x2:b.x,y2:b.y,kind:missingConnector?'uncertain':pre?'preparation':old&&a.order>=old.order?'former':a.order<unrecordedUntil&&b.order<=unrecordedUntil?'structure-unrecorded':a.x===base(w.id)&&b.x===base(w.id)?(works.get(terminal(w.id))?.parent?'life':'trunk'):'life'});}
   }
   edges.push(...branches,...merges);
   for(const d of g.decisions)if(d.supersedes){const a=nodes.find(n=>n.eventIndex!==null&&g.events[n.eventIndex]?.ref===d.supersedes),b=nodes.find(n=>n.eventIndex!==null&&g.events[n.eventIndex]?.ref===d.id);if(a&&b)edges.push({from:d.supersedes,to:d.id,x1:a.x,y1:a.y,x2:b.x,y2:b.y,kind:'supersession'});}

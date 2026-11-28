@@ -45,6 +45,22 @@ describe("map: one read for every host that shows the goal map beside the produc
     expect(after.version).not.toBe(first.version);
   });
 
+  it("joins records of one lane with a line, solid from the moment the work was recorded", async () => {
+    const world = await makeWorld({ logs: false });
+    const ledger = new Ledger(world.root, { logs: world.logs });
+    await ledger.setWorkContext({ work_id: "solo", purpose: "혼자 가는 작업", top_level: true, next_action: "하나" }, "cli");
+    await ledger.setWorkContext({ work_id: "solo", next_action: "둘", reason: "진행" }, "cli");
+    const map = await new MapReader(world.root, ledger).read({ format: "rows" });
+    if (map.status !== "ok" || map.format !== "rows") throw new Error("expected rows");
+    expect(map.lanes).toBe(1);
+    const nodeRows = map.rows.flatMap((r, i) => (r.kind === "node" ? [i] : []));
+    // no branch at all, still a line between every two records
+    for (let k = 1; k < nodeRows.length; k++) expect(nodeRows[k]! - nodeRows[k - 1]!).toBe(2);
+    const between = (label: string) => map.rows[map.rows.findIndex((r) => r.node?.label === label) + 1]!.cells[0]!.text;
+    expect(between("Top-level confirmation changed")).toBe("│"); // written with the work in one call: not "not yet recorded"
+    expect(between("Work created")).toBe("┆"); // before the work existed, from the ledger's start
+  });
+
   it("puts what waits for the person above the map, and on its work's head", async () => {
     const { world, ledger } = await shop();
     await ledger.setWorkContext({ work_id: "cart", waiting_on_user: "결제사 선택", reason: "선택지 둘" }, "cli");
