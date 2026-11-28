@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { cellsOf, fitCells, fitRow, visibleRows, wrapRows } from '../hooks/register.tsx'
+import { cellsOf, Choices, fitCells, fitRow, visibleRows, wrapRows, type Chooser } from '../hooks/register.tsx'
+import type { Detail } from '../types'
 import shop from './shop.ts'
 
 // A synthetic project (shop: product → cart, search) as `kipu map --format rows` prints it; no real ledger is read.
@@ -252,4 +253,31 @@ test('a whole row stays within the pane: narrow panes and the longest work names
     }
   }
   expect(fitCells('abc', 0)).toBe('')
+})
+
+test('a slower record still loading does not replace a later move to another row of the open record', async () => {
+  let state: Detail = { status: 'closed' }
+  const pending = new Map<string, (lines: string[]) => void>()
+  const c: Chooser = {
+    get: async () => state,
+    set: async next => (state = next(state)),
+    rewind: async () => undefined,
+    show: (ref) => (ref === 'B' ? new Promise(resolve => pending.set('B', resolve)) : Promise.resolve([`record ${ref}`])),
+  }
+  const choices = new Choices()
+  await choices.choose(c, 'A', 'work', 0, 'A1')
+  const slow = choices.choose(c, 'B', 'work', 1, 'B1') // B is still loading
+  for (let i = 0; i < 50 && !pending.has('B'); i++) await Promise.resolve()
+  await choices.choose(c, 'A', 'work', 0, 'A2') // the person moves to another row of A, which is open
+  pending.get('B')!(['record B'])
+  await slow
+  expect(state).toMatchObject({ status: 'open', ref: 'A', point: 'A2', lines: ['record A'] })
+  // and closing while a record loads keeps it closed
+  pending.clear()
+  const late = choices.choose(c, 'B', 'work', 1, 'B1')
+  for (let i = 0; i < 50 && !pending.has('B'); i++) await Promise.resolve() // B has started loading
+  await choices.close(c)
+  pending.get('B')!(['record B'])
+  await late
+  expect(state).toEqual({ status: 'closed' })
 })

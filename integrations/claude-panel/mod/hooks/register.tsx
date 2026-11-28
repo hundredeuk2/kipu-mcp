@@ -164,32 +164,66 @@ async function mapCommand($: EngineInterface, cwd: string): Promise<string[] | n
 }
 let lastCwd = ''
 
-let detailSeq = 0
-
-function closeDetail($: EngineInterface) {
-  detailSeq++ // a show still running for the old record does not reopen it
-  return update($, detail, () => ({ status: 'closed' }))
+/** What choosing a row needs: the open record's state, and how to read a record. */
+export interface Chooser {
+  get(): Promise<Detail>
+  set(next: (d: Detail) => Detail): Promise<unknown>
+  /** what `kipu show` printed for the record, as lines; throws when it cannot be read */
+  show(ref: string, kind: 'decision' | 'work' | undefined): Promise<string[]>
+  /** the page of the opened record goes back to its start */
+  rewind(): Promise<unknown>
 }
 
-/** Open one record above the map: what `kipu show <ref>` prints, or why it could not be read. The last row opened wins. */
-async function openDetail($: EngineInterface, ref: string, kind: 'decision' | 'work' | undefined, lane: number | null, point: string) {
-  // Enter on the row that is open puts it away: back to the map alone; another row of the same record only moves the mark
-  const now = await read($, detail)
-  if (now.status === 'open' && now.ref === ref && now.kind === kind) return now.point === point ? closeDetail($) : update($, detail, d => ({ ...d, point }))
-  const seq = ++detailSeq
-  try {
-    const cwd = await $.session.cwd()
-    const command = await mapCommand($, cwd)
-    if (!command) return
-    const ran = await $.process.run([...command, 'show', ref, ...(kind ? ['--kind', kind] : [])], { cwd, timeoutMs: 20_000 })
-    const out = ran.exitCode === 0 ? ran.stdout : ran.stderr || `exit ${ran.exitCode}`
-    if (seq !== detailSeq) return
-    await update($, detailStart, () => 0)
-    await update($, detail, () => ({ status: 'open', ref, kind, lane, point, lines: out.trimEnd().split('\n') }))
-  } catch (error) {
-    if (seq === detailSeq) await update($, detail, () => ({ status: 'open', ref, kind, lane, point, lines: [`Could not open ${ref}: ${String(error).slice(0, 200)}`] }))
+/** The row last chosen wins: every choice (and every close) makes any read still running for an older one stale. */
+export class Choices {
+  #seq = 0
+
+  close(c: Chooser) {
+    this.#seq++ // a show still running for the old record does not reopen it
+    return c.set(() => ({ status: 'closed' }))
+  }
+
+  /** Enter on a row: open its record; on the open point, close it; on another point of the open record, move the mark. */
+  async choose(c: Chooser, ref: string, kind: 'decision' | 'work' | undefined, lane: number | null, point: string) {
+    const now = await c.get()
+    if (now.status === 'open' && now.ref === ref && now.kind === kind) {
+      if (now.point === point) return this.close(c)
+      this.#seq++ // this is now the latest choice: an older record still loading must not replace it
+      return c.set(d => (d.status === 'open' ? { ...d, point } : d))
+    }
+    const seq = ++this.#seq
+    let lines: string[]
+    try {
+      lines = await c.show(ref, kind)
+    } catch (error) {
+      lines = [`Could not open ${ref}: ${String(error).slice(0, 200)}`]
+    }
+    if (seq !== this.#seq) return
+    await c.rewind()
+    await c.set(() => ({ status: 'open', ref, kind, lane, point, lines }))
   }
 }
+
+const choices = new Choices()
+
+/** The pane's state and the CLI, as the chooser sees them. */
+function chooser($: EngineInterface): Chooser {
+  return {
+    get: () => read($, detail),
+    set: next => update($, detail, next),
+    rewind: () => update($, detailStart, () => 0),
+    async show(ref, kind) {
+      const cwd = await $.session.cwd()
+      const command = await mapCommand($, cwd)
+      if (!command) throw new Error('no kipu here')
+      const ran = await $.process.run([...command, 'show', ref, ...(kind ? ['--kind', kind] : [])], { cwd, timeoutMs: 20_000 })
+      return (ran.exitCode === 0 ? ran.stdout : ran.stderr || `exit ${ran.exitCode}`).trimEnd().split('\n')
+    },
+  }
+}
+
+const closeDetail = ($: EngineInterface) => choices.close(chooser($))
+const openDetail = ($: EngineInterface, ref: string, kind: 'decision' | 'work' | undefined, lane: number | null, point: string) => choices.choose(chooser($), ref, kind, lane, point)
 
 let running: Promise<void> | null = null
 
