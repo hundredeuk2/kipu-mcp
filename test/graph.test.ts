@@ -16,7 +16,7 @@ import { readUsage, summarizeUsage } from "../src/core/usage.ts";
 import { STORE_DIR } from "../src/name.ts";
 import { CLAUDE_SESSION, makeWorld, PKG_DIR } from "./helpers.ts";
 
-// ── contract v1.1, as written in docs/tasks/197 (strict: no field beyond it) ──
+// ── contract v1.1, as written in docs/goal-map.md (strict: no field beyond it) ──
 
 const STAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d$/;
 const stamp = z.string().regex(STAMP);

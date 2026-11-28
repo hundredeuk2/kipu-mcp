@@ -78,11 +78,18 @@ describe("package structure", () => {
 });
 
 describe("names outside src/name.ts", () => {
+  // the README and docs/ are one text: a name may move between them
+  const DOCS = "README.md and docs/";
+  const textOf = async (file: string): Promise<string> => {
+    if (file !== DOCS) return readFile(join(PKG_DIR, file), "utf8");
+    const docs = (await readdir(join(PKG_DIR, "docs"))).filter((f) => f.endsWith(".md")).sort();
+    return (await Promise.all(["README.md", ...docs.map((f) => join("docs", f))].map((f) => readFile(join(PKG_DIR, f), "utf8")))).join("\n");
+  };
   // Each pattern marks a position where a name appears; the captured text must equal the constant.
   type Rule = { re: RegExp; expect: (string | undefined)[] };
   const RULES: Record<string, Rule[]> = {
-    "README.md": [
-      { re: /^# (\S+)$/m, expect: [PRODUCT_NAME] },
+    [DOCS]: [
+      { re: /^# (\S+)\n/, expect: [PRODUCT_NAME] }, // the README title: the start of the joined text
       { re: /--scope project (\S+) --/g, expect: [MCP_SERVER_NAME] },
       { re: /accept the prompt for `([^`]+)`/g, expect: [MCP_SERVER_NAME] },
       { re: /npx -y (?!--package)([^\s`]+)/g, expect: [PACKAGE_NAME] },
@@ -121,7 +128,7 @@ describe("names outside src/name.ts", () => {
 
   for (const [file, rules] of Object.entries(RULES)) {
     it(`${file} uses the names from src/name.ts`, async () => {
-      const text = await readFile(join(PKG_DIR, file), "utf8");
+      const text = await textOf(file);
       for (const rule of rules) {
         const re = new RegExp(rule.re.source, rule.re.flags.includes("g") ? rule.re.flags : `${rule.re.flags}g`);
         const found = [...text.matchAll(re)];
@@ -131,9 +138,9 @@ describe("names outside src/name.ts", () => {
     });
   }
 
-  it("the README lists every hand-maintained file that the test checks", async () => {
-    const readme = await readFile(join(PKG_DIR, "README.md"), "utf8");
-    for (const file of Object.keys(RULES)) expect(readme).toContain(`\`${file}\``);
+  it("the docs list every hand-maintained file that the test checks", async () => {
+    const docs = await textOf(DOCS);
+    for (const file of Object.keys(RULES)) expect(docs).toContain(file === DOCS ? "`README.md` and `docs/`" : `\`${file}\``);
   });
 });
 
