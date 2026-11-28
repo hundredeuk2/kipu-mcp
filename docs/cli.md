@@ -42,6 +42,7 @@ An agent does the same through MCP:
 | `find_evidence` | `evidence pick` | your recent messages from this repository's Claude Code / Codex logs (short, masked) to cite |
 | — | `evidence check` | look one message up by session and message id |
 | — | `graph [--json]` | the goal map as a tree, or as the graph model |
+| — | `watch [--once] [--no-color]` | the goal map on this terminal, kept current; Enter opens a record ([goal-map.md](goal-map.md#in-a-terminal-kipu-watch)) |
 | — | `map` | the map for a panel beside your agent, as one JSON line |
 | — | `init [--client claude\|codex\|all] [--shared] [--dry-run]` | set the repository up: the agent instructions and the session-start and Stop hooks ([install.md](install.md#set-the-repository-up-kipu-init)) |
 | — | `doctor [--fix]` | malformed files, half-finished supersedes, broken seals, stale locks, unusable settings |

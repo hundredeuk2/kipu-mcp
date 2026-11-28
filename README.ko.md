@@ -53,7 +53,7 @@ Codex, Claude Desktop, 팀과 함께 쓰기, Claude Code 플러그인(세션 시
 | `search_records` | 단어, 경로, 작업으로 결정 찾기. id를 주면 그 기록 전체(이유, 다른 선택지, 근거, 교체 계보) |
 | `find_evidence` | 내가 정했다고 인용할 내 최근 메시지 |
 
-같은 일을 하는 CLI와 패널용 지도: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md) (영어).
+`kipu watch`를 에이전트 옆 터미널에서 실행하면 지도가 계속 갱신되고, 줄에서 Enter를 누르면 그 결정이나 작업을 자세히 볼 수 있습니다. 같은 일을 하는 CLI와 패널용 지도: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md) (영어).
 
 ## 무엇을 어디에 남기나
 

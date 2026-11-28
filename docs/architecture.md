@@ -15,9 +15,9 @@ kipu is written as small objects with one job each, so a new rule, tool, command
 | MCP (`src/mcp`) | `LedgerTool` → one class per tool | the tool |
 | CLI (`src/cli`) | `Cli`; `CliCommand` → `LedgerCommand` → one class per command | the command; `LedgerCommand` shares repository, usage log, errors and `--json` |
 | hooks (`src/hook`) | `AgentHook` → `SessionStartHook`, `StopHook` | the event; the base guarantees a hook never throws |
-| map (`src/live`) | `MapReader`; `MapRenderer` → `RowsMapRenderer` | how the map is drawn |
+| map (`src/live`) | `MapReader`; `MapRenderer` → `RowsMapRenderer`; `MapWatch` over a `Terminal` (`ProcessTerminal`) | how the map is drawn, and kept on a terminal by `watch` |
 
-The map's layout and label code (`src/view/layout.ts`, `labels.ts`) stays as plain functions over the graph model, so any other way of drawing the map can reuse them.
+The map's layout and label code (`src/view/layout.ts`, `labels.ts`), the terminal frame (`frame.ts`: `renderFrame` with a `Palette` → `AnsiPalette` or `PlainPalette`) and one record as text (`detail-text.ts`) stay as plain functions over the graph model, so any other way of drawing the map can reuse them.
 
 ## Package layout
 
@@ -25,5 +25,5 @@ The map's layout and label code (`src/view/layout.ts`, `labels.ts`) stays as pla
 - `src/mcp` — the stdio server; imports only `core` (checked by a test). Exported as `@hundredeuk2/kipu-mcp/mcp` with its own bin, so the server can also be shipped alone: copy `dist/core`, `dist/mcp`, `dist/name.js` (a test does exactly this and runs it).
 - `src/cli` — the CLI; imports `core` and `hook`.
 - `src/hook` — the session-start and Stop hooks, run through the CLI.
-- `src/live` — `map.ts`, the one read every panel asks: the map, or "unchanged" by ledger version.
+- `src/live` — `map.ts`, the one read every panel asks: the map, or "unchanged" by ledger version; `watch.ts`, the map kept on a terminal.
 - `integrations` — the prototype Claude Code pane; not part of the published package.

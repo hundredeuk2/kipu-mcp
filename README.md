@@ -53,7 +53,7 @@ The next session starts from what was recorded: `resume_context` returns the wor
 | `search_records` | find decisions by words, path or work — or open one in full by id: reason, alternatives, evidence, what replaced what |
 | `find_evidence` | your own recent messages, to cite when you made the call |
 
-The same operations as a CLI, and the map for a pane beside your agent: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md).
+`kipu watch` keeps the map on your terminal, beside the agent — Enter on a row opens that decision or work in full. The same operations as a CLI, and the map for a pane beside your agent: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md).
 
 ## What it keeps, and where
 

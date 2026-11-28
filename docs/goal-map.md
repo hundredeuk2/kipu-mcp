@@ -1,6 +1,21 @@
 # The goal map
 
-The goal map is shown in a pane beside your agent, as terminal text, never in a separate window or a web page.
+The goal map is shown as terminal text — in your own terminal (`kipu watch`) or in a pane beside your agent — never in a separate window or a web page.
+
+## In a terminal: `kipu watch`
+
+Run `kipu watch` in your project, in a terminal split or tab beside the agent; it comes with the npm package, nothing else to install. It draws the same rows as the pane below, with what waits for you on top, and redraws when a record changes (it looks every 2 seconds; an unchanged record costs one look at the files) or the terminal is resized. Lanes are coloured as in the pane (24-bit colour when `COLORTERM` says so, else the nearest of 256; `--no-color` or `NO_COLOR` for none).
+
+| Key | Does |
+|---|---|
+| ↑ ↓ (or `k` `j`) | move between rows that open a record (`›`) |
+| Enter | open that record in a framed box above the map (the row gets a `▸`); Enter again closes it |
+| `x` | close the record; `n` / `p` page through a long one |
+| `f` | show or fold the next-action changes |
+| PgUp / PgDn, `g` / `G` | page; first or last row |
+| `q` (or Ctrl-C) | quit, leaving the terminal as it was |
+
+`kipu watch --once`, or output that is not a terminal, prints the map once at the terminal's width (`COLUMNS`) and exits.
 
 ## The pane
 

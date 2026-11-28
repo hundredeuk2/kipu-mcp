@@ -94,3 +94,36 @@ export class InitCommand extends CliCommand {
     return 0;
   }
 }
+
+export class WatchCommand extends CliCommand {
+  readonly name = "watch";
+  readonly usage = [
+    "watch [--once] [--no-color]",
+    "              the goal map on this terminal, kept current: ↑↓ move, Enter opens a record, f folds next actions,",
+    "              PgUp/PgDn page, q quits; --once (or output that is not a terminal) prints it once",
+  ];
+
+  async execute(args: CliArgs, io: CliIo): Promise<number> {
+    const root = resolveRoot(io.cwd, args.one("root"), io.env);
+    if (!root) {
+      io.err(`${NO_REPO_MESSAGE}\n`);
+      return 2;
+    }
+    const [{ Ledger }, { MapReader }, { MapWatch, ProcessTerminal }, { AnsiPalette, PlainPalette, renderFrame }] = await Promise.all([import("../../core/index.ts"), import("../../live/map.ts"), import("../../live/watch.ts"), import("../../view/frame.ts")]);
+    const ledger = new Ledger(root);
+    const reader = new MapReader(root, ledger);
+    const tty = !!process.stdout.isTTY && !!process.stdin.isTTY;
+    const color = tty && !args.has("no-color") && !io.env.NO_COLOR && io.env.TERM !== "dumb";
+    const palette = color ? new AnsiPalette(/truecolor|24bit/i.test(io.env.COLORTERM ?? "")) : new PlainPalette();
+    if (args.has("once") || !tty) {
+      const answer = await reader.read({ format: "rows" });
+      if (answer.status !== "ok") return 1;
+      const columns = process.stdout.columns || Number(io.env.COLUMNS) || 100;
+      const frame = renderFrame({ root: answer.root, rows: answer.rows, waiting: answer.waiting }, { columns, rows: Infinity, folded: true, offset: 0, selected: -1, open: null }, palette);
+      io.out(`${frame.lines.join("\n")}\n`);
+      return 0;
+    }
+    await new MapWatch(reader, ledger, new ProcessTerminal(), palette).run();
+    return 0;
+  }
+}
