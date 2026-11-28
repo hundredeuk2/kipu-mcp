@@ -4,7 +4,7 @@ import type { EvidenceInput } from "../core/index.ts";
 
 export class UsageError extends Error {}
 
-const BOOLEAN_FLAGS = new Set(["json", "all", "fix", "help", "no-open", "top-level", "no-activity", "snapshot", "serve"]);
+const BOOLEAN_FLAGS = new Set(["json", "all", "fix", "help", "top-level", "no-activity", "no-compactions"]);
 
 export class CliArgs {
   readonly positionals: string[];

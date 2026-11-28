@@ -93,7 +93,8 @@ export function textGraph(layout:Layout, graph:GoalGraph, copy:typeof viewCopy=v
     if(w?.waiting_on_user&&!['done','dropped'].includes(w.status)){node.waiting=w.waiting_on_user;waiting.push({work:w.id,ask:w.waiting_on_user,lane:node.lane});}
   }
   for(const g of layout.gaps)nodeAt.set(rowOf(g.y),{work:null,kind:'gap',label:copy.gap,title:g.date,at:null,lane:null,glyph:null,head:false});
-  for(const c of layout.compactions){const x=graph.compactions![c.index]!;nodeAt.set(rowOf(c.y),{work:null,kind:'compaction',label:copy.compacted,title:compactionLabel(x,copy),at:c.at,lane:null,glyph:null,head:false});}
+  const marked=new Map<number,Set<number>|null>();
+  for(const c of layout.compactions){marked.set(rowOf(c.y),c.xs?new Set(c.xs.map(laneOf)):null);const x=graph.compactions![c.index]!;nodeAt.set(rowOf(c.y),{work:null,kind:'compaction',label:copy.compacted,title:compactionLabel(x,copy),at:c.at,lane:null,glyph:null,head:false});}
 
   const rows:MapRow[]=[];
   for(let gr=0;gr<grid.length;gr++){
@@ -106,8 +107,13 @@ export function textGraph(layout:Layout, graph:GoalGraph, copy:typeof viewCopy=v
       if(!(above?.glyph&&below?.glyph&&lane!=null&&below.lane===lane&&line[lane*2]?.dirs.has('u')))continue;
     }
     const cells=line.map((c,col):MapCell=>{
-      // a compaction row is a dashed line across the map; the lanes keep running through it
-      if(node?.kind==='compaction'&&!c.dirs.has('u')&&!c.dirs.has('d'))return {text:'┄',lane:null};
+      // a compaction row crosses the lanes of what its session wrote with a dashed mark (┄┼┄); other lanes run on
+      if(node?.kind==='compaction'){
+        const lanes=marked.get(gr/2),vertical=c.dirs.has('u')||c.dirs.has('d');
+        if(lanes===null)return vertical?{text:glyph(c),lane:c.lane??col/2}:{text:'┄',lane:null};
+        const near=[col/2,(col-1)/2,(col+1)/2].find(l=>Number.isInteger(l)&&lanes?.has(l));
+        if(near!==undefined)return col%2===0?{text:vertical?'┼':'┄',lane:near}:{text:'┄',lane:near};
+      }
       if(node?.glyph&&node.lane!==null&&col===node.lane*2)return {text:node.glyph,lane:node.lane};
       if(col%2===1)return {text:c.dirs.has('l')||c.dirs.has('r')?glyph({...c,dirs:new Set(['l','r'])}):' ',lane:c.lane};
       return {text:glyph(c),lane:c.lane??col/2};

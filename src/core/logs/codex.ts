@@ -6,10 +6,9 @@
 //   a session started by another agent (`session_meta.payload.source` such as {"subagent": …}) holds that agent's
 //   prompt in its user messages, never the person's words: they are read as "other"
 
-import { readdir } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { ProjectScope } from "../scope.ts";
-import { stat } from "node:fs/promises";
 import { SessionLogSource, type Compaction, type CompactionOptions, type ListOptions, type LogMessage, type Lookup, type Skipped } from "./session-log.ts";
 
 const INJECTED = /^\s*(<environment_context>|<user_instructions>|<permissions|<user_shell_command>|<turn_aborted>|# AGENTS\.md instructions)/;
@@ -96,21 +95,32 @@ export class CodexLogs extends SessionLogSource {
     return { messages: out, skipped };
   }
 
-  /** `compacted` lines (one per compaction; Codex records no trigger or token counts there), in a person's sessions. */
+  /** `compacted` lines (one per compaction; the same moment also has an event_msg ContextCompaction, not read twice), in a person's sessions, with the ledger's MCP calls the session made. */
   protected async gatherCompactions(scope: ProjectScope, opts: CompactionOptions): Promise<Compaction[] | null> {
     const files = await this.rollouts();
     if (files === null) return null;
     const out: Compaction[] = [];
-    for (const file of files.slice(0, 300)) {
+    // every rollout changed since then, however many others exist: a cap here would drop an old session's new marks
+    for (const file of files) {
       try {
         if (opts.since && (await stat(file)).mtimeMs < opts.since.getTime()) continue;
         const meta = await this.meta(file);
         if (meta === null || meta === "needs_zstd" || meta === "unknown" || !meta.cwd) continue;
         if (!scope.contains(meta.cwd) || !meta.person || (opts.humanOnly && !scope.isHuman(meta.cwd))) continue;
         const session = meta.id || CodexLogs.stem(file).slice(-36);
-        for await (const { obj } of this.jsonLines(file, (line) => line.includes('"compacted"'))) {
-          if (obj && this.str(obj.type) === "compacted") out.push({ client: this.client, session, at: this.str(obj.timestamp), trigger: null, tokens_before: null, tokens_after: null });
+        const wrote: Compaction["wrote"] = { works: [], decisions: [] };
+        const marks: Compaction[] = [];
+        const keep = (line: string) => /"type": ?"compacted"/.test(line) || line.includes('"McpToolCall"');
+        for await (const { obj } of this.jsonLines(file, keep)) {
+          if (!obj) continue;
+          if (this.str(obj.type) === "compacted") {
+            marks.push({ client: this.client, session, at: this.str(obj.timestamp), trigger: null, tokens_before: null, tokens_after: null, wrote });
+            continue;
+          }
+          const item = this.rec(this.rec(obj.payload)?.item);
+          if (item && this.str(item.type) === "McpToolCall" && this.str(item.status) !== "failed") this.noteWrite(this.str(item.tool), this.rec(item.arguments), wrote);
         }
+        out.push(...marks);
       } catch {
         // one unreadable rollout leaves out its marks, not the others
       }

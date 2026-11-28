@@ -94,7 +94,7 @@ const GraphV1 = z
       .array(z.object({ date: z.string().regex(/^\d{4}-\d\d-\d\d$/), commits: z.number().int().min(0), commits_linked: z.number().int().min(0), ledger_events: z.number().int().min(0) }).strict())
       .optional(),
     compactions: z
-      .array(z.object({ at: stamp, client: z.enum(["claude-code", "codex"]), session: z.string(), trigger: z.enum(["auto", "manual"]).nullable(), tokens_before: z.number().int().min(0).nullable(), tokens_after: z.number().int().min(0).nullable() }).strict())
+      .array(z.object({ at: stamp, client: z.enum(["claude-code", "codex"]), works: z.array(id).min(1), trigger: z.enum(["auto", "manual"]).nullable(), tokens_before: z.number().int().min(0).nullable(), tokens_after: z.number().int().min(0).nullable() }).strict())
       .optional(),
   })
   .strict();
@@ -802,10 +802,11 @@ describe("compactions: where an agent's context was compacted", () => {
     const g = await ledger.goalGraph({ activity: false });
     expect(GraphV1.parse(g)).toEqual(g);
     // the Claude Code session's manual /compact and this project's Codex rollout; the other project's rollout is not here
-    expect(g.compactions?.map((c) => [c.client, c.trigger, c.tokens_before, c.tokens_after])).toEqual([
-      ["claude-code", "manual", 180000, 12000],
-      ["codex", null, null, null],
+    expect(g.compactions?.map((c) => [c.client, c.works, c.trigger, c.tokens_before, c.tokens_after])).toEqual([
+      ["claude-code", ["a"], "manual", 180000, 12000],
+      ["codex", ["a"], null, null, null],
     ]);
+    expect(JSON.stringify(g.compactions)).not.toContain("11111111-aaaa"); // no session ids in a graph meant to be shared
     expect(g.compactions?.[0]?.at).toBe(localIso("2026-11-20T10:08:00.000Z"));
     expect((await ledger.goalGraph({ activity: false, compactions: false })).compactions).toBeUndefined();
 
@@ -822,7 +823,24 @@ describe("compactions: where an agent's context was compacted", () => {
     expect((await ledger.goalGraph({ activity: false })).compactions).toBeUndefined();
   });
 
-  it("draws a compaction as a dashed row across the map, with the lanes running through it", async () => {
+  it("keeps only marks of sessions that wrote here, on what they wrote, in time order", async () => {
+    const w = await makeWorld();
+    let t = Date.parse("2026-11-20T09:00:00.000Z");
+    const mark = (at: string, works: string[], decisions: string[] = []) => ({ client: "claude-code" as const, session: "s", at, trigger: "auto" as const, tokens_before: 10, tokens_after: 1, wrote: { works, decisions } });
+    const source = { read: async () => [mark("2026-11-21T00:00:00.000Z", ["b", "nope"]), mark("2026-11-20T12:00:00.000Z", [], ["DECISION"]), mark("2026-11-20T11:00:00.000Z", ["unknown"])] };
+    const ledger = new Ledger(w.root, { logs: w.logs, now: () => new Date((t += 1000)) }, { compactions: source });
+    await ledger.setWorkContext({ work_id: "a", purpose: "A", top_level: true }, "cli");
+    await ledger.setWorkContext({ work_id: "b", purpose: "B", parent: "a" }, "cli");
+    const d = await ledger.recordDecision({ work_id: "a", choice: "c", reason: "r", decided_by: "agent" }, "cli");
+    const decisionId = (d as { decision: { id: string } }).decision.id;
+    source.read = async () => [mark("2026-11-21T00:00:00.000Z", ["b", "nope"]), mark("2026-11-20T12:00:00.000Z", [], [decisionId]), mark("2026-11-20T11:00:00.000Z", ["unknown"])];
+    t = Date.parse("2026-11-23T09:00:00.000Z");
+    const g = await ledger.goalGraph({ activity: false });
+    // a superseded decision's id reaches its work; a session that wrote nothing on this map is not drawn
+    expect(g.compactions?.map((c) => c.works)).toEqual([["a"], ["b"]]);
+  });
+
+  it("draws a compaction as a dashed mark across the lanes its session wrote to, the others running on", async () => {
     const { ledger, clock, root } = await world("2026-11-20T09:00:00.000Z");
     await ledger.setWorkContext({ work_id: "a", purpose: "A", top_level: true }, "cli");
     await ledger.setWorkContext({ work_id: "b", purpose: "B", parent: "a" }, "cli");
@@ -836,8 +854,9 @@ describe("compactions: where an agent's context was compacted", () => {
       ["Context compacted", "Claude Code · manual · 180k → 12k tokens"],
     ]);
     for (const r of rows) {
-      expect(r.cells.some((c) => c.text === "┄")).toBe(true);
-      expect(r.cells[0]!.text).toBe("│"); // the main goal's lane is not cut
+      expect(r.cells[0]!.text).toBe("┼"); // the sessions wrote to "a": its lane is crossed
+      expect(r.cells[1]!.text).toBe("┄");
+      expect(r.cells.slice(2).every((c) => c.text !== "┼")).toBe(true); // "b" was not theirs
     }
     const page = await new MapReader(root, ledger).read({ format: "html" });
     if (page.status !== "ok" || page.format !== "html") throw new Error("expected html");

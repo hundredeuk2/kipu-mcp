@@ -245,3 +245,57 @@ describe("Codex adapter: current rollout format", () => {
     expect(stdout).toBe("600000");
   });
 });
+
+describe("compactions in the session logs", () => {
+  it("reads where a session was compacted and what it wrote, through the tools or the CLI, skipping subagents", async () => {
+    const { logs, root } = await makeWorld({ logs: false });
+    const dir = join(logs.claudeDir, "projects", ClaudeCodeLogs.projectDirName(root));
+    await mkdir(dir, { recursive: true });
+    const line = (o: object) => JSON.stringify({ cwd: root, sessionId: "cli-session", ...o });
+    const use = (name: string, input: object, extra: object = {}) => line({ type: "assistant", uuid: `a-${name}`, timestamp: "2026-11-20T10:00:00.000Z", message: { role: "assistant", content: [{ type: "tool_use", id: "t", name, input }] }, ...extra });
+    await writeFile(
+      join(dir, "cli-session.jsonl"),
+      [
+        line({ type: "user", uuid: "u", timestamp: "2026-11-20T09:59:00.000Z", message: { role: "user", content: "go" } }),
+        use("Bash", { command: 'cd x && kipu work set --id "pay" --next y && node /a/dist/cli/main.js supersede --old d-1 --choice z' }),
+        use("mcp__kipu__record_decision", { work_id: "auth", choice: "c" }),
+        use("mcp__kipu__set_work_context", { work_id: "sidechain-work" }, { isSidechain: true }),
+        line({ type: "system", subtype: "compact_boundary", uuid: "cb", timestamp: "2026-11-20T10:05:00.000Z", compactMetadata: { trigger: "auto", preTokens: 1.5, postTokens: -1 } }),
+        line({ type: "system", subtype: "compact_boundary", uuid: "cb-side", isSidechain: true, timestamp: "2026-11-20T10:06:00.000Z", compactMetadata: { trigger: "auto" } }),
+      ].join("\n"),
+    );
+    const found = await SessionLogs.fromEnv(logs).compactions(root);
+    expect(found).toHaveLength(1); // the subagent's own compaction is not this session's
+    expect(found[0]).toMatchObject({ client: "claude-code", trigger: "auto", tokens_before: null, tokens_after: null }); // counts must be whole and >= 0
+    expect(found[0]!.wrote.works.sort()).toEqual(["auth", "pay"]);
+    expect(found[0]!.wrote.decisions).toEqual(["d-1"]);
+  });
+
+  it("one unreadable session file loses only its own marks", async () => {
+    const { logs, root } = await makeWorld();
+    class Flaky extends ClaudeCodeLogs {
+      protected override async *jsonLines(path: string, keep?: (line: string) => boolean) {
+        if (keep && path.endsWith("broken.jsonl")) throw new Error("EIO"); // its cwd reads fine; the scan fails
+        yield* super.jsonLines(path, keep);
+      }
+    }
+    const dir = join(logs.claudeDir, "projects", ClaudeCodeLogs.projectDirName(root));
+    await writeFile(join(dir, "broken.jsonl"), JSON.stringify({ type: "user", cwd: root, uuid: "x", timestamp: "2026-11-20T09:00:00.000Z", message: { role: "user", content: "x" } }));
+    const found = await new Flaky(logs.claudeDir).compactions(root);
+    expect(found.map((c) => c.trigger)).toEqual(["manual"]); // the fixture session's mark survives
+  });
+});
+
+describe("Codex compactions with many other sessions", () => {
+  it("finds this project's marks however many newer rollouts other projects have", async () => {
+    const { logs, root } = await makeWorld();
+    const day = join(logs.codexDir, "sessions", "2026", "11", "29");
+    await mkdir(day, { recursive: true });
+    for (let i = 0; i < 305; i++) {
+      const id = `99999999-0000-4000-8000-${String(i).padStart(12, "0")}`;
+      await writeFile(join(day, `rollout-2026-11-29T10-00-${String(i).padStart(3, "0")}-${id}.jsonl`), JSON.stringify({ timestamp: "2026-11-29T10:00:00.000Z", type: "session_meta", payload: { id, cwd: "/elsewhere", source: "cli" } }) + "\n");
+    }
+    const found = await SessionLogs.fromEnv(logs).compactions(root);
+    expect(found.filter((c) => c.client === "codex").map((c) => c.wrote.works)).toEqual([["a"]]);
+  });
+});

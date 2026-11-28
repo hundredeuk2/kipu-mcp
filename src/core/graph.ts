@@ -120,13 +120,14 @@ export interface ActivityDay {
 }
 
 /**
- * Where the client compacted a session of this project (added without a minor bump under the consumer rule):
- * records after it were written by an agent working from a summary of what came before.
+ * Where the client compacted a session of this project that wrote to the ledger (added without a minor bump under
+ * the consumer rule): from then on that session's agent worked from a summary of what came before.
  */
 export interface GraphCompaction {
   at: string;
   client: string;
-  session: string;
+  /** the works that session wrote to through the ledger (its tools or CLI), in this graph: the lanes the mark crosses */
+  works: string[];
   /** "auto" (the client freed context) or "manual" (/compact); null when the log does not say */
   trigger: "auto" | "manual" | null;
   tokens_before: number | null;

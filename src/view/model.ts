@@ -9,7 +9,7 @@ export const graphSchema = z.object({
   events:z.array(z.object({at:stamp,kind:z.string(),work:z.string(),ref:link,from:z.string().nullable(),to:z.string(),reason:z.string(),client:z.string()}).passthrough()),
   coverage:z.object({ledger_started_at:stamp.nullable().optional(),generated_at:stamp.optional(),last_record_at:stamp.nullable().optional(),files_read:z.number().nonnegative().optional(),entries_skipped:z.array(z.object({path:z.string(),reason:z.string(),count:z.number().int().nonnegative()})).optional(),files_skipped:z.array(z.object({path:z.string(),reason:z.string()})).optional(),truncated:z.object({works:z.number(),decisions:z.number(),events:z.number()}).optional()}).passthrough().optional(),
   activity:z.array(z.object({date:z.string(),commits:z.number().nonnegative(),commits_linked:z.number().nonnegative(),ledger_events:z.number().nonnegative()}).passthrough()).optional(),
-  compactions:z.array(z.object({at:stamp,client:z.string(),session:z.string(),trigger:z.enum(['auto','manual']).nullable(),tokens_before:z.number().nullable(),tokens_after:z.number().nullable()}).passthrough()).optional(),
+  compactions:z.array(z.object({at:stamp,client:z.string(),works:z.array(z.string()).optional(),trigger:z.enum(['auto','manual']).nullable(),tokens_before:z.number().nullable(),tokens_after:z.number().nullable()}).passthrough()).optional(),
 }).passthrough();
 export type GoalGraph = z.infer<typeof graphSchema>;
 export type Filter = 'all' | 'active' | 'decisions';

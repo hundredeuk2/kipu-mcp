@@ -87,15 +87,35 @@ export class ClaudeCodeLogs extends SessionLogSource {
     const out: Compaction[] = [];
     for (const f of files) {
       if (opts.since && f.mtime < opts.since.getTime()) break; // newest first: the rest are older
-      const cwd = await this.firstCwd(f.path);
-      if (!cwd || !scope.contains(cwd) || (opts.humanOnly && !scope.isHuman(cwd))) continue;
-      const session = basename(f.path, ".jsonl");
-      for await (const { obj } of this.jsonLines(f.path, (line) => line.includes('"compact_boundary"'))) {
-        if (!obj || this.str(obj.type) !== "system" || this.str(obj.subtype) !== "compact_boundary") continue;
-        const meta = this.rec(obj.compactMetadata) ?? {};
-        const trigger = this.str(meta.trigger);
-        const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-        out.push({ client: this.client, session, at: this.str(obj.timestamp), trigger: trigger === "auto" || trigger === "manual" ? trigger : null, tokens_before: num(meta.preTokens), tokens_after: num(meta.postTokens) });
+      // one file that cannot be read loses its own marks, not the other sessions'
+      try {
+        const cwd = await this.firstCwd(f.path);
+        if (!cwd || !scope.contains(cwd) || (opts.humanOnly && !scope.isHuman(cwd))) continue;
+        const session = basename(f.path, ".jsonl");
+        const wrote: Compaction["wrote"] = { works: [], decisions: [] };
+        const marks: Compaction[] = [];
+        // a text test first: only boundary lines and lines that may hold a ledger write are parsed
+        const keep = (line: string) => line.includes('"compact_boundary"') || line.includes('"tool_use"');
+        for await (const { obj } of this.jsonLines(f.path, keep)) {
+          if (!obj || obj.isSidechain === true) continue; // a subagent's own context, not this session's
+          if (this.str(obj.type) === "system" && this.str(obj.subtype) === "compact_boundary") {
+            const meta = this.rec(obj.compactMetadata) ?? {};
+            const trigger = this.str(meta.trigger);
+            marks.push({ client: this.client, session, at: this.str(obj.timestamp), trigger: trigger === "auto" || trigger === "manual" ? trigger : null, tokens_before: this.tokenCount(meta.preTokens), tokens_after: this.tokenCount(meta.postTokens), wrote });
+            continue;
+          }
+          const content = this.str(obj.type) === "assistant" ? this.rec(obj.message)?.content : undefined;
+          for (const block of Array.isArray(content) ? content : []) {
+            const b = this.rec(block);
+            if (!b || this.str(b.type) !== "tool_use") continue;
+            const input = this.rec(b.input);
+            if (this.str(b.name) === "Bash") this.noteCliWrites(this.str(input?.command), wrote);
+            else this.noteWrite(this.str(b.name), input, wrote);
+          }
+        }
+        out.push(...marks);
+      } catch {
+        // unreadable or gone since the listing
       }
     }
     return out;
