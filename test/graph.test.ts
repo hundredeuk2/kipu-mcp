@@ -16,7 +16,7 @@ import { readUsage, summarizeUsage } from "../src/core/usage.ts";
 import { STORE_DIR } from "../src/name.ts";
 import { CLAUDE_SESSION, makeWorld, PKG_DIR } from "./helpers.ts";
 
-// ── contract v1.1, as written in docs/tasks/197 (strict: no field beyond it) ──
+// ── contract v1.1, as written in docs/goal-map.md (strict: no field beyond it) ──
 
 const STAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d$/;
 const stamp = z.string().regex(STAMP);
@@ -478,11 +478,11 @@ describe("contract v1.1: activity (commits per day, a stand-in signal)", () => {
     await mkdir(root);
     git(root, {}, "init", "-q", "-b", "main");
     const commit = (date: string, message: string) => git(root, { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date }, "commit", "-q", "--allow-empty", "-m", message);
-    commit("2026-11-24T10:00:00+09:00", "feat: a\n\nLedger-Work: 197");
+    commit("2026-11-24T10:00:00+09:00", "feat: a\n\nKipu-Work: 197");
     commit("2026-11-24T23:30:00+09:00", "fix: b");
     commit("2026-11-25T09:00:00+09:00", "docs: c\n\nDecision: d-abc\nCo-Authored-By: x <x@example.com>");
     commit("2026-11-25T16:00:00Z", "chore: d — the Decision: in the body is not a trailer\n\nmore text"); // 01:00 on the 26th in Seoul
-    commit("2026-09-01T09:00:00+09:00", "long ago, outside the window\n\nLedger-Work: old");
+    commit("2026-09-01T09:00:00+09:00", "long ago, outside the window\n\nKipu-Work: old");
     let t = Date.parse("2026-11-25T01:00:00Z"); // 10:00 on the 25th in Seoul
     const ledger = new Ledger(root, { logs: { claudeDir: join(base, "none"), codexDir: join(base, "none") }, now: () => new Date((t += 1000)) });
     await ledger.setWorkContext({ work_id: "197", purpose: "지도" }, "cli");
@@ -603,7 +603,7 @@ describe("activity by author date, for choosing and counting", () => {
     const git = (env: Record<string, string>, ...args: string[]) => execFileSync("git", args, { cwd: root, env: { ...GIT_ENV, ...env }, stdio: "pipe" });
     git({}, "init", "-q", "-b", "main");
     const commit = (author: string, committer: string, message: string) => git({ GIT_AUTHOR_DATE: author, GIT_COMMITTER_DATE: committer }, "commit", "-q", "--allow-empty", "-m", message);
-    commit("2026-11-19T10:00:00+09:00", "2026-09-01T10:00:00+09:00", "A: written on the 19th, committed long ago\n\nLedger-Work: 197"); // in
+    commit("2026-11-19T10:00:00+09:00", "2026-09-01T10:00:00+09:00", "A: written on the 19th, committed long ago\n\nKipu-Work: 197"); // in
     // B committed on a day of its own, so choosing or counting by committer date would show up as an extra 11-17 row
     commit("2026-09-02T10:00:00+09:00", "2026-11-17T11:00:00+09:00", "B: written long ago, committed on the 17th\n\nDecision: d-old"); // out
     commit("2026-11-18T10:00:00+09:00", "2026-11-18T10:00:00+09:00", "C: plain\n\nDecision: d-x in the body\n\nand a last plain paragraph"); // in, not linked

@@ -2,4 +2,7 @@
 [mcp_servers.kipu]
 command = "node"
 args = ["/absolute/path/to/kipu-mcp/dist/mcp/main.js"]
-env = { KIPU_ROOT = "/absolute/path/to/your/repo" }
+# let kipu's writes through without asking (codex exec cannot ask)
+default_tools_approval_mode = "approve"
+# only to pin one repository; without it the server follows the session's folder
+# env = { KIPU_ROOT = "/absolute/path/to/your/repo" }

@@ -47,7 +47,7 @@ export interface LedgerParts {
   freshness?: FreshnessPolicy;
   fields?: FieldRules;
   commits?: CommitSource;
-  /** commits with their Ledger-Work trailers, for reviewing a session */
+  /** commits with their work trailers (WORK_TRAILER), for reviewing a session */
   workCommits?: WorkCommitSource;
 }
 

@@ -15,6 +15,8 @@ export const MCP_BIN_NAME = `${PRODUCT_NAME}-mcp`;
 export const MCP_SERVER_NAME = PRODUCT_NAME;
 /** store folder at the repository root */
 export const STORE_DIR = `.${PRODUCT_NAME}`;
+/** commit trailer that names the work a commit serves, e.g. `<Name>-Work: <id>` */
+export const WORK_TRAILER = `${PRODUCT_NAME.charAt(0).toUpperCase()}${PRODUCT_NAME.slice(1)}-Work`;
 /** prefix for environment variables, e.g. KIPU_ROOT */
 export const ENV_PREFIX = PRODUCT_NAME.toUpperCase().replace(/[^A-Z0-9]/g, "_");
 

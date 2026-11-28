@@ -5,7 +5,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CLI_NAME, ENV_PREFIX, MCP_BIN_NAME, MCP_SERVER_NAME, PACKAGE_NAME, PRODUCT_NAME, STORE_DIR } from "../src/name.ts";
+import { CLI_NAME, ENV_PREFIX, MCP_BIN_NAME, MCP_SERVER_NAME, PACKAGE_NAME, PRODUCT_NAME, STORE_DIR, VERSION, WORK_TRAILER } from "../src/name.ts";
 import { PKG_DIR } from "./helpers.ts";
 
 const SRC = join(PKG_DIR, "src");
@@ -46,10 +46,19 @@ describe("package structure", () => {
     expect(pkg.private).toBeUndefined(); // published to npm
   });
 
+  it("one version everywhere: package.json, its lockfile, src/name.ts and the plugin manifest", async () => {
+    const json = async (file: string) => JSON.parse(await readFile(join(PKG_DIR, file), "utf8")) as { version: string; packages?: Record<string, { version?: string }> };
+    const lock = await json("package-lock.json");
+    expect((await json("package.json")).version).toBe(VERSION);
+    expect(lock.version).toBe(VERSION);
+    expect(lock.packages?.[""]?.version).toBe(VERSION);
+    expect((await json(".claude-plugin/plugin.json")).version).toBe(VERSION);
+  });
+
   it("the product name is written only in src/name.ts", async () => {
     for (const file of await sources(SRC)) {
       if (file.endsWith("name.ts")) continue;
-      expect(await readFile(file, "utf8"), relative(PKG_DIR, file)).not.toMatch(/kipu|KIPU/);
+      expect(await readFile(file, "utf8"), relative(PKG_DIR, file)).not.toMatch(new RegExp(PRODUCT_NAME, "i"));
     }
   });
 
@@ -78,11 +87,18 @@ describe("package structure", () => {
 });
 
 describe("names outside src/name.ts", () => {
+  // the README and docs/ are one text: a name may move between them
+  const DOCS = "README.md and docs/";
+  const textOf = async (file: string): Promise<string> => {
+    if (file !== DOCS) return readFile(join(PKG_DIR, file), "utf8");
+    const docs = (await readdir(join(PKG_DIR, "docs"))).filter((f) => f.endsWith(".md")).sort();
+    return (await Promise.all(["README.md", ...docs.map((f) => join("docs", f))].map((f) => readFile(join(PKG_DIR, f), "utf8")))).join("\n");
+  };
   // Each pattern marks a position where a name appears; the captured text must equal the constant.
   type Rule = { re: RegExp; expect: (string | undefined)[] };
   const RULES: Record<string, Rule[]> = {
-    "README.md": [
-      { re: /^# (\S+)$/m, expect: [PRODUCT_NAME] },
+    [DOCS]: [
+      { re: /^# (\S+)\n/, expect: [PRODUCT_NAME] }, // the README title: the start of the joined text
       { re: /--scope project (\S+) --/g, expect: [MCP_SERVER_NAME] },
       { re: /accept the prompt for `([^`]+)`/g, expect: [MCP_SERVER_NAME] },
       { re: /npx -y (?!--package)([^\s`]+)/g, expect: [PACKAGE_NAME] },
@@ -99,6 +115,11 @@ describe("names outside src/name.ts", () => {
       { re: /The name `([^`]+)` comes from/g, expect: [PRODUCT_NAME] },
       { re: /Exported as `([^`]+)\/mcp`/g, expect: [PACKAGE_NAME] },
       { re: /Work-context ledger \(([^)]+)\)/g, expect: [PRODUCT_NAME] },
+      { re: /`([A-Za-z0-9]+-Work)\b/g, expect: [WORK_TRAILER] },
+      { re: /`(\S+): no change`/g, expect: [PRODUCT_NAME] },
+      { re: /\b([a-z0-9-]+)@([a-z0-9-]+)-local\b/g, expect: [PRODUCT_NAME, PRODUCT_NAME] },
+      { re: /--scope local (\S+) --/g, expect: [MCP_SERVER_NAME] },
+      { re: /codex mcp add (\S+) --/g, expect: [MCP_SERVER_NAME] },
     ],
     "examples/codex-config.toml": [
       { re: /\[mcp_servers\.([^\]]+)\]/g, expect: [MCP_SERVER_NAME] },
@@ -121,7 +142,7 @@ describe("names outside src/name.ts", () => {
 
   for (const [file, rules] of Object.entries(RULES)) {
     it(`${file} uses the names from src/name.ts`, async () => {
-      const text = await readFile(join(PKG_DIR, file), "utf8");
+      const text = await textOf(file);
       for (const rule of rules) {
         const re = new RegExp(rule.re.source, rule.re.flags.includes("g") ? rule.re.flags : `${rule.re.flags}g`);
         const found = [...text.matchAll(re)];
@@ -131,9 +152,9 @@ describe("names outside src/name.ts", () => {
     });
   }
 
-  it("the README lists every hand-maintained file that the test checks", async () => {
-    const readme = await readFile(join(PKG_DIR, "README.md"), "utf8");
-    for (const file of Object.keys(RULES)) expect(readme).toContain(`\`${file}\``);
+  it("the docs list every hand-maintained file that the test checks", async () => {
+    const docs = await textOf(DOCS);
+    for (const file of Object.keys(RULES)) expect(docs).toContain(file === DOCS ? "`README.md` and `docs/`" : `\`${file}\``);
   });
 });
 

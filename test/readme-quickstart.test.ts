@@ -28,13 +28,13 @@ async function quickStartBlocks(): Promise<string[]> {
   return [...section.matchAll(/```sh\n([\s\S]*?)```/g)].map((m) => m[1]!);
 }
 
-let ledgerDir = "";
+let kipuDir = "";
 
 beforeAll(async () => {
-  // a built package laid out like $LEDGER (dist/cli/main.js); the CLI needs no runtime dependency
+  // a built package laid out like $KIPU (dist/cli/main.js); the CLI needs no runtime dependency
   const { base } = await makeWorld({ logs: false });
-  ledgerDir = join(base, "ledger");
-  await exec(join(PKG_DIR, "node_modules", ".bin", "tsc"), ["-p", join(PKG_DIR, "tsconfig.build.json"), "--outDir", join(ledgerDir, "dist")], { cwd: PKG_DIR });
+  kipuDir = join(base, "kipu");
+  await exec(join(PKG_DIR, "node_modules", ".bin", "tsc"), ["-p", join(PKG_DIR, "tsconfig.build.json"), "--outDir", join(kipuDir, "dist")], { cwd: PKG_DIR });
 }, 60_000);
 
 const SHELLS: Array<[string, string[]]> = [
@@ -50,8 +50,8 @@ describe("README quick start", () => {
       expect(blocks).toHaveLength(2);
       const world = await makeWorld();
       // the second block's placeholders are filled with a user message from the synthetic Claude log
-      const script = [blocks[0], blocks[1]!.replace("SESSION_ID", CLAUDE_SESSION).replace("MESSAGE_ID", "u-2"), "ledger resume"].join("\n");
-      const { stdout } = await exec(path!, [...flags, script], { cwd: world.root, env: { ...world.env, LEDGER: ledgerDir } });
+      const script = [blocks[0], blocks[1]!.replace("SESSION_ID", CLAUDE_SESSION).replace("MESSAGE_ID", "u-2"), "kipu resume"].join("\n");
+      const { stdout } = await exec(path!, [...flags, script], { cwd: world.root, env: { ...world.env, KIPU: kipuDir } });
       expect(stdout).toContain("created: auth (active) Move login to session cookies");
       expect(stdout).toMatch(/recorded: d-\w+ \[agent\] Session cookies instead of JWT/);
       expect(stdout).toMatch(/recorded: d-\w+ \[user·log\] Expire after 30 minutes/);
