@@ -26,13 +26,13 @@ The summary says when it was made (`As of 2026-11-27 19:06 +09:00; later records
 
 **Codex** — Codex has `SessionStart` and `Stop` hooks with the same input (`cwd`, `session_id`, `stop_hook_active`, …) and output (`hookSpecificOutput.additionalContext`; `{"decision": "block", "reason"}`). Put both in `<repo>/.codex/hooks.json` or `~/.codex/hooks.json` (`examples/codex-hooks.json`), then trust them in `/hooks`: Codex skips hooks it has not been told to trust. If a tool such as Orca manages `~/.codex/hooks.json`, prefer the repository file. Checked with codex-cli 0.172.0: after trusting both hooks, a live `codex exec` turn received the session-start summary. The Stop hook stays silent when there is nothing to flag, so its blocking answer is covered by the tests rather than observed live.
 
-**As a Codex plugin** — Codex reads this folder's `.claude-plugin/marketplace.json` too: `codex plugin marketplace add /absolute/path/to/kipu-mcp`, then `codex plugin add kipu@kipu-local`, installs both hooks (`hooks/hooks.json`; trust them in `/hooks`). Codex installs a copy of the folder (node_modules and dist included): build before adding it, and run `codex plugin add` again after each rebuild. The plugin's MCP server does not start under Codex yet, because Codex does not fill in `${CLAUDE_PLUGIN_ROOT}` for MCP servers: register the server as in the [README install steps](../README.md#install).
+**As a Codex plugin** — Codex reads this folder's `.claude-plugin/marketplace.json` too: `codex plugin marketplace add /absolute/path/to/kipu-mcp`, then `codex plugin add kipu@kipu-local`, installs both hooks (`hooks/hooks.json`; trust them in `/hooks`). Codex installs a copy of the folder (node_modules and dist included): build before adding it, and run `codex plugin add` again after each rebuild. The plugin's MCP server does not start under Codex yet, because Codex does not fill in `${CLAUDE_PLUGIN_ROOT}` for MCP servers: register the server as in [install.md](install.md#codex).
 
 **Claude Desktop** has no hooks.
 
 ## Claude Code plugin
 
-This package folder is also a Claude Code plugin (`.claude-plugin/plugin.json`, hooks in `hooks/hooks.json`): the MCP server plus both hooks, installed together. The core stays the MCP server, so Codex and Claude Desktop keep working as in the [README install steps](../README.md#install). The plugin points at `dist/`, so build first. A local marketplace in the same folder (`.claude-plugin/marketplace.json`) loads the plugin in place:
+This package folder is also a Claude Code plugin (`.claude-plugin/plugin.json`, hooks in `hooks/hooks.json`): the MCP server plus both hooks, installed together. The core stays the MCP server, so Codex and Claude Desktop keep working as in [install.md](install.md). The plugin points at `dist/`, so build first. A local marketplace in the same folder (`.claude-plugin/marketplace.json`) loads the plugin in place:
 
 ```sh
 npm install && npm run build

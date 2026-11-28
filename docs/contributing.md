@@ -22,6 +22,7 @@ The name `kipu` comes from `PRODUCT_NAME` in `src/name.ts`; the code derives eve
 |---|---|
 | `package.json` | `name`, the two `bin` keys |
 | `README.md` and `docs/` | title, commands (`claude mcp add`, `npx`), config snippets, store folder, variable names, AGENTS block heading |
+| `README.ko.md` | the same, in the Korean README (not checked by the test) |
 | `examples/codex-config.toml`, `examples/claude_desktop_config.json` | server name, root variable |
 | `examples/AGENTS-snippet.md` | heading |
 | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` | plugin name, MCP server name, marketplace name (`<name>-local`) |
