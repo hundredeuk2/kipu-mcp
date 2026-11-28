@@ -100,7 +100,7 @@ export class SearchCommand extends LedgerCommand {
 
 export class ShowCommand extends LedgerCommand {
   readonly name = "show";
-  // apart from search: how often a person opens one record (CLI, the pane, `watch`) is what the trial asks
+  // apart from search: how often a person opens one record (the CLI, and the pane, which runs it) is what the trial asks
   override readonly tool = "show_record";
   readonly usage = ["show ID [--kind work|decision] [--json]", "              one decision or work in full: reason, alternatives, evidence, replacements; or state and history"];
 
@@ -178,7 +178,6 @@ export class StatsCommand extends LedgerCommand {
   protected async run(ledger: Ledger): Promise<CommandResult> {
     const usage = summarizeUsage(await ledger.usage());
     const snap = await ledger.load();
-    const graph = await ledger.goalGraph({ activity: false, compactions: false });
     const decisions = [...snap.decisions.values()];
     const records = {
       work: snap.work.size,
@@ -188,7 +187,7 @@ export class StatsCommand extends LedgerCommand {
       decided_by_agent: decisions.filter((d) => d.decided_by === "agent").length,
       by_client: decisions.reduce<Record<string, number>>((acc, d) => ((acc[d.client] = (acc[d.client] ?? 0) + 1), acc), {}),
       // how many user decisions the session logs back up (user·log) and how many could not be checked
-      by_provenance: graph.decisions.reduce<Record<string, number>>((acc, d) => ((acc[d.provenance] = (acc[d.provenance] ?? 0) + 1), acc), {}),
+      by_provenance: await ledger.provenanceCounts(),
       work_by_status: [...snap.work.values()].reduce<Record<string, number>>((acc, w) => ((acc[w.status] = (acc[w.status] ?? 0) + 1), acc), {}),
       skipped_files: snap.warnings.length,
     };

@@ -81,6 +81,18 @@ export class RecordDetail {
     this.#provenance = provenance;
   }
 
+  /** How many decisions there are by provenance, over every readable decision (it may read session logs). */
+  async provenanceCounts(): Promise<Record<string, number>> {
+    const snap = await this.#store.load();
+    const reading = this.#provenance.reading();
+    const counts: Record<string, number> = {};
+    for (const d of snap.decisions.values()) {
+      const p = await reading.of(d);
+      counts[p] = (counts[p] ?? 0) + 1;
+    }
+    return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))); // the same order every run
+  }
+
   /**
    * The decision or work with this id, or null when there is none. A work and a decision can share an id (a work may
    * be named anything): then `kind` says which, and without it the answer is refused rather than guessed.

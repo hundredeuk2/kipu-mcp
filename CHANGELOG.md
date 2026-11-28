@@ -3,7 +3,7 @@
 ## Unreleased
 
 - The map is quieter: a goal link or top-level mark set in the call that created a work no longer gets its own row ("Parent link changed", "Top-level confirmation changed"); a link set later still does. In the terminal map, the pane and `watch` alike; `graph --json` is unchanged.
-- The usage log tells more apart, for a trial: the summary after a compaction (`hook_session_compact`), opening one record (`show_record`, from `kipu show`, the pane or `kipu watch`), and `kipu watch` starts and opened records (`watch_start`, `watch_open`). `kipu stats` adds decisions by provenance and works by status. Still no content. [storage.md](docs/storage.md#the-usage-log)
+- The usage log tells more apart, for a trial: the summary after a compaction (`hook_session_compact`), opening one record (`show_record`, from `kipu show` or the pane), and `kipu watch` starts and records opened in it (`watch_start`, `watch_open`). `kipu stats` adds decisions by provenance and works by status. Still no content. [storage.md](docs/storage.md#the-usage-log)
 - The README opens with Claude Code and the goal map side by side: a new idea becomes its own lane as you talk, and the opened decision shows the user's call with the quote and what it replaced (`assets/agent-demo.gif`). The `kipu watch` demo moves next to the watch paragraph.
 
 ## 0.2.2 — 2026-11-28

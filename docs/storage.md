@@ -72,9 +72,9 @@ Each client runs its own server process, all on the same files:
 | the six MCP tools (`resume_context`, `set_work_context`, …) | an agent calls one |
 | `hook_session_start` / `hook_session_compact` | the session-start summary at a new session / right after a compaction |
 | `hook_stop` | the Stop check (opt-in) |
-| `show_record` | one record opened in full: `kipu show`, the pane, or `kipu watch` |
-| `watch_start` / `watch_open` | `kipu watch` started / a record opened in it with Enter |
-| CLI commands (`search`, `resume`, `goal_graph`, …) | run by hand; `--purpose dev` runs are left out of the summary |
+| `show_record` | one record opened in full with `kipu show`, or from the pane (it runs `kipu show`) |
+| `watch_start` / `watch_open` | `kipu watch` started / a record opened in it with Enter (count it with `show_record` for every opened record) |
+| the same names from the CLI (`kipu search` logs `search_records`, `kipu resume` logs `resume_context`), and `goal_graph` | run by hand; `--purpose dev` runs are left out of the summary |
 
 It counts use, not usefulness. Whether a summary saved a re-explanation, or whether a decision went unrecorded, needs a person's note.
 

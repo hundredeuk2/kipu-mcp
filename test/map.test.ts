@@ -100,9 +100,15 @@ describe("map: one read for every host that shows the goal map beside the produc
     await ledger.setWorkContext({ work_id: "late", purpose: "나중에 묶인 하위" }, "cli");
     t += 3_600_000;
     await ledger.setWorkContext({ work_id: "late", parent: "goal", reason: "목표 아래로" }, "cli");
+    // a separate call one second after the creation is still a later link, not part of the creation
+    await ledger.setWorkContext({ work_id: "soon", purpose: "곧바로 묶인 하위" }, "cli");
+    await ledger.setWorkContext({ work_id: "soon", parent: "goal", reason: "바로 이어서" }, "cli");
     const map = await new MapReader(world.root, ledger).read({ format: "rows" });
     if (map.status !== "ok") throw new Error("expected rows");
     const links = map.rows.filter((r) => r.node?.label === "Parent link changed").map((r) => r.node!.work);
-    expect(links).toEqual(["late"]);
+    expect(links.sort()).toEqual(["late", "soon"]);
+    // its row keeps the recorded time, so the line is solid from then on (not an undated late link)
+    const soon = map.rows.find((r) => r.node?.work === "soon" && r.node.label === "Parent link changed")!;
+    expect(soon.node!.at).toBeTruthy();
   });
 });
