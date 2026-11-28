@@ -80,6 +80,24 @@ export function wrapRows(lines: string[], width: number): string[] {
   return out
 }
 
+/** Text cut to at most `max` terminal cells, ending in … when cut. */
+export function fitCells(text: string, max: number): string {
+  let used = 0
+  let out = ''
+  for (const ch of text) {
+    const w = cellWidth(ch)
+    if (used + w > max - 1) {
+      // room for the ellipsis only if something follows
+      const rest = text.slice(out.length)
+      const restWidth = [...rest].reduce((n, c) => n + cellWidth(c), 0)
+      return used + restWidth <= max ? text : `${out}…`
+    }
+    out += ch
+    used += w
+  }
+  return out
+}
+
 /** Consecutive cells of one colour as one run, so a row is a handful of texts, not one per cell. */
 function runs(cells: MapCell[]) {
   const out: { text: string; lane: number | null }[] = []
@@ -234,6 +252,17 @@ export const register: Register = on => {
     const start = Math.min(await read($, offset), Math.max(0, rows.length - room))
     const shown = rows.slice(start, start + room)
     const hidden = isFolded ? map.rows.filter(r => r.node?.kind === 'next_changed').length : 0
+    // every lane on this page is named: a work whose own head row is on another page gets its name on its topmost
+    // row here, so a page that starts below a head still says whose line it is
+    const namedHere = new Set(shown.flatMap(r => (r.node?.head && r.node.work ? [r.node.work] : [])))
+    const nameAt = new Set<number>()
+    shown.forEach((r, i) => {
+      const w = r.node?.work
+      if (w && !namedHere.has(w)) {
+        namedHere.add(w)
+        nameAt.add(i)
+      }
+    })
 
     return (
       <Box flexDirection="column">
@@ -277,24 +306,30 @@ export const register: Register = on => {
           <Text dimColor>No kipu records in this project yet. They appear here once an agent calls set_work_context (or you run `kipu work set`).</Text>
         )}
         {shown.map((row, i) => {
+          const ref = row.node?.ref
+          // the row whose record is open is marked, so the box above says which point it is
+          const isOpen = !!ref && opened.status === 'open' && opened.ref === ref
+          const isHead = !!(row.node?.head && row.node.work)
+          // a name carried down from a head on a newer page points up to it
+          const chip = row.node?.work && (isHead || nameAt.has(i)) ? (isHead ? ` ${row.node.work} ` : ` ${row.node.work} ↑`) : ''
+          // a row is one terminal line: its text is cut to what is left of the pane's width, never wrapped under the graph
+          const used = (isOpen ? 2 : 0) + row.cells.length + (row.node ? 13 : 0) + [...chip].reduce((n, c) => n + cellWidth(c), 0) + (row.node?.waiting ? 3 : 0) + 1
+          const text = row.node ? fitCells(`${row.node.label} · ${row.node.title}`, Math.max(8, paneColumns - used - 1)) : ''
           const line = (
             <Text wrap="truncate-end">
               {runs(row.cells).map(run => (
                 <Text color={laneColor(run.lane)}>{run.text}</Text>
               ))}
               {row.node && <Text dimColor> {shortTime(row.node.at)} </Text>}
-              {row.node?.head && row.node.work && (
-                <Text color={laneColor(row.node.lane)} inverse>
-                  {` ${row.node.work} `}
+              {chip && (
+                <Text color={laneColor(row.node!.lane)} inverse={isHead} dimColor={!isHead}>
+                  {chip}
                 </Text>
               )}
               {row.node?.waiting && <Text weight="bold"> ? </Text>}
-              {row.node && <Text dimColor={row.node.kind === 'next_changed'}> {row.node.label} · {row.node.title}</Text>}
+              {row.node && <Text dimColor={row.node.kind === 'next_changed'}> {text}</Text>}
             </Text>
           )
-          const ref = row.node?.ref
-          // the row whose record is open is marked, so the box above says which point it is
-          const isOpen = !!ref && opened.status === 'open' && opened.ref === ref
           return (
             <Box key={`r${start + i}`}>
               {ref ? (

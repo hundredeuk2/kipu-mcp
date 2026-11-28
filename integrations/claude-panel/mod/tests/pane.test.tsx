@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { visibleRows, wrapRows } from '../hooks/register.tsx'
+import { fitCells, visibleRows, wrapRows } from '../hooks/register.tsx'
 import shop from './shop.ts'
 
 // A synthetic project (shop: product → cart, search) as `kipu map --format rows` prints it; no real ledger is read.
@@ -165,4 +165,29 @@ test('rows are cut by terminal cells: a wide character takes two', async () => {
   expect(wrapRows(['abcdefghijklmnop'], 10)).toEqual(['abcdefghij', 'klmnop'])
   expect(wrapRows(['가나다라마바사아자차카'], 10)).toEqual(['가나다라마', '바사아자차', '카'])
   expect(wrapRows(['', 'x'], 10)).toEqual(['', 'x'])
+})
+
+test('a row keeps to one line: text is cut to the cells left, with …', async () => {
+  expect(fitCells('short', 10)).toBe('short')
+  expect(fitCells('abcdefghijkl', 10)).toBe('abcdefghi…')
+  expect(fitCells('가나다라마바', 7)).toBe('가나다…')
+  expect(fitCells('가나다', 6)).toBe('가나다')
+})
+
+test("a lane whose head row is on another page is named on its topmost row here, pointing up", async ($, on) => {
+  const map = structuredClone(shop)
+  for (const r of map.rows) if (r.node?.work === 'product') r.node.head = false // product's head is off this page
+  on('command.register', () => ({ value: { command: 'goal-map' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('clock.every', () => ({ value: undefined }))
+  on('clock.now', () => ({ value: 0 }))
+  on('session.cwd', () => ({ value: '/work/shop' }))
+  on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === '--help' ? 'kipu' : JSON.stringify(map), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'goal-map' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /^ product ↑$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^ cart $/ })).toBeTruthy() // a head on this page keeps its own chip
+  await ui.unmount()
 })
