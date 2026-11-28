@@ -82,7 +82,7 @@ async function watching(cols = 80, height = 30) {
   const term = new FakeTerminal(cols, height);
   const watch = new MapWatch(new MapReader(p.world.root, p.ledger), p.ledger, term, new PlainPalette(), { setInterval: () => 0, clearInterval: () => {} });
   const running = watch.run();
-  await settle();
+  await until(() => term.screen[0]?.includes("next actions") ?? false); // the first read drawn
   return { ...p, term, watch, running };
 }
 
@@ -261,25 +261,24 @@ describe("watch: bounds, keys and timing", () => {
     const term = new FakeTerminal();
     const watch = new MapWatch(reader, p.ledger, term, new PlainPalette(), { setInterval: () => 0, clearInterval: () => {} });
     const running = watch.run();
-    await settle();
+    await until(() => pending.length === 1);
     void watch.refresh();
     void watch.refresh(); // both during the first read: one more read after it, not two in parallel
     expect(reads).toBe(1);
     pending.shift()!();
-    await settle();
-    expect(reads).toBe(2);
+    expect(await until(() => reads === 2 && pending.length === 1)).toBe(true);
     pending.shift()!();
+    expect(await until(() => term.screen.join("\n").includes("launch"))).toBe(true);
     await settle();
     expect(reads).toBe(2);
-    expect(term.screen.join("\n")).toContain("launch");
     // quit while a read is running: its answer draws nothing
     void watch.refresh();
-    await settle();
+    await until(() => pending.length === 1);
     term.press("q");
     await running;
     const frames = term.out.length;
     pending.shift()!();
-    await settle();
+    await new Promise((r) => setTimeout(r, 300)); // time for the late answer to arrive
     expect(term.out.length).toBe(frames);
   });
 
