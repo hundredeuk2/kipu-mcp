@@ -20,8 +20,6 @@ export const WRITE_TOOLS = ["set_work_context", "record_decision", "supersede_de
 
 /** `NAME=value` before a command: the environment of that one command */
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-/** commands after which the directory or the meaning of the rest cannot be followed */
-const UNFOLLOWED = new Set(["pushd", "popd", "source", ".", "eval", "exec", "if", "then", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "function", "unset"]);
 
 /** The CLI's writing commands and the flag that names what they write. */
 const CLI_WRITES: ReadonlyArray<{ words: string[]; flag: string; kind: keyof Wrote }> = [
@@ -60,39 +58,39 @@ export class LedgerWrites {
   }
 
   /**
-   * A shell command that ran successfully in `cwd`. It is read only as a plain `&&` chain of simple commands (see
-   * segments); anything else, or anything it cannot follow (`cd -`, `cd $VAR`, `pushd`, a root variable set for the
-   * rest of the script), says nothing. In a chain, only commands whose program is the CLI count (not text that
-   * mentions it), and only when they write to this repository's ledger: run inside it (after any `cd`), with no
-   * `--root` or root variable pointing elsewhere.
+   * A shell command that ran successfully in `cwd`. It is read only as a plain `&&` chain (see segments) whose every
+   * command is either a plain `cd <dir>` or the CLI itself (with `NAME=value` prefixes): any other command could change
+   * what follows (`builtin cd`, `export`, …), so a chain holding one says nothing. A CLI write counts when it ran inside
+   * this repository (following the `cd`s), named no other ledger (`--root`, a root variable) and was not a `--help`.
+   * A generated id is read from the output only when the chain ran the CLI once, so the output is that call's.
    */
   shell(command: string, cwd: string, inRepository: (dir: string) => boolean, output: string, into: Wrote): void {
     const chain = LedgerWrites.segments(command);
     if (!chain) return;
-    const found: Array<{ kind: keyof Wrote; id: string }> = [];
-    let dir: string | null = cwd;
+    const calls: Array<{ dir: string; rest: string[] }> = [];
+    let dir = cwd;
     for (const words of chain) {
-      if (UNFOLLOWED.has(words[0]!)) return;
       if (words[0] === "cd") {
         const to = words[1] ?? "~";
-        if (to === "-" || to.includes("$") || words.length > 2) return;
+        if (words.length > 2 || to === "-" || to.includes("$") || (to.startsWith("~") && to !== "~" && !to.startsWith("~/"))) return;
         dir = to === "~" || to.startsWith("~/") ? join(homedir(), to.slice(1)) : isAbsolute(to) ? to : resolve(dir, to);
         continue;
       }
       let i = 0;
       for (; i < words.length && ASSIGNMENT.test(words[i]!); i++) if (words[i]!.startsWith(`${ENV_ROOT}=`)) return;
-      const argv = words.slice(i);
-      if (argv[0] === "export" && argv.slice(1).some((w) => w === ENV_ROOT || w.startsWith(`${ENV_ROOT}=`))) return; // the rest would write elsewhere
-      const rest = this.cliArgs(argv);
-      if (!rest || !inRepository(dir)) continue;
+      const rest = this.cliArgs(words.slice(i));
+      if (!rest) return; // a command it does not know: what follows cannot be followed
+      calls.push({ dir, rest });
+    }
+    for (const { dir: at, rest } of calls) {
+      if (!inRepository(at)) continue;
       const write = CLI_WRITES.find((c) => c.words.every((w, k) => rest[k] === w));
       if (!write) continue;
       const flags = LedgerWrites.options(rest.slice(write.words.length));
-      if (!flags || flags.has("root")) continue;
-      const id = flags.get(write.flag) ?? (write.flag === "id" ? LedgerWrites.createdId(output) : undefined);
-      if (id && !id.includes("$")) found.push({ kind: write.kind, id });
+      if (!flags || flags.has("root") || flags.has("help")) continue; // another ledger, or only the usage text
+      const id = flags.get(write.flag) ?? (write.flag === "id" && calls.length === 1 ? LedgerWrites.createdId(output) : undefined);
+      if (id && !id.includes("$")) LedgerWrites.add(into[write.kind], id);
     }
-    for (const f of found) LedgerWrites.add(into[f.kind], f.id);
   }
 
   /** The CLI's own arguments when `argv` runs the CLI (`<cli> …`, `node …/cli/main.js …`, `…/cli/main.js …`), else null. */
