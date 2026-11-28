@@ -31,7 +31,7 @@ default_tools_approval_mode = "approve"   # let kipu's writes through without as
 
 One entry serves every repository: Codex starts the server in the session's folder. `codex mcp add kipu -- npx -y @hundredeuk2/kipu-mcp` writes the first three lines; add the approval line yourself if you use `codex exec`, where a write cannot be approved. The hooks: `kipu init --client codex` (by hand: [hooks.md](hooks.md)).
 
-**In the ChatGPT desktop app** — Codex there reads the same `~/.codex/config.toml`. After adding the server, quit the app and open it again. Start a Codex task on the project folder, running locally, and trust the project when asked. Approve the two kipu hooks in **Review hooks** (in the composer) or **Settings > Hooks**. The server then starts in the project folder, and the session-start summary reaches the agent (checked 2026-11-28). The Codex IDE extension shares the configuration too. Its handling of hooks is not documented, and not checked here.
+**In the ChatGPT desktop app** — Codex there reads the same `~/.codex/config.toml`. After adding the server, quit the app and open it again. Start a Codex task on the project folder, running locally, and trust the project when asked. Approve the two kipu hooks in **Review hooks** (in the composer) or **Settings > Hooks**. The server then starts in the project folder, and the session-start summary reaches the agent (checked 2026-11-28). Not checked in the app: the summary after a compaction, and the Stop check. The Codex IDE extension shares the configuration too. Its handling of hooks is not documented, and not checked here.
 
 ## Claude Desktop chat
 

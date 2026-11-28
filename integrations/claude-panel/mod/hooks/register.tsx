@@ -380,7 +380,8 @@ export const register: Register = on => {
           const carried = row.node?.work ? (headListed.has(row.node.work) ? ` ${row.node.work} ↑` : ` ${row.node.work} `) : ''
           const fullChip = row.node?.work && (isHead || nameAt.has(i)) ? (isHead ? ` ${row.node.work} ` : carried) : ''
           // one terminal line, never wrapped under the graph; the open mark goes after the graph, so the lanes never shift
-          const { mark, time, chip, waiting, text } = fitRow(row, paneColumns, isOpen, fullChip)
+          // on a desktop the text is the row's button: two cells stay for it, so a long name never leaves nothing to press
+          const { mark, time, chip, waiting, text } = fitRow(row, cellGrid || !ref ? paneColumns : paneColumns - 2, isOpen, fullChip)
           if (!cellGrid) {
             // a desktop draws a Button natively and its children's colours with it: the coloured parts stay outside, and
             // only the row's text is the button
@@ -395,14 +396,13 @@ export const register: Register = on => {
                   {chip && (isHead ? <Text color="#ffffff" backgroundColor={laneColor(row.node!.lane)}>{chip}</Text> : <Text color={laneColor(row.node!.lane)} dimColor>{chip}</Text>)}
                   {waiting && <Text weight="bold">{waiting}</Text>}
                 </Text>
-                {text &&
-                  (ref ? (
-                    <Button key={`row:${start + i}`} plain dimColor={row.node?.kind === 'next_changed'} onPress={() => openDetail($, ref, row.node?.refKind, row.node?.lane ?? null, point)}>
-                      {text}
-                    </Button>
-                  ) : (
-                    <Text wrap="truncate-end" dimColor={row.node?.kind === 'next_changed'}>{text}</Text>
-                  ))}
+                {ref ? (
+                  <Button key={`row:${start + i}`} plain label={text ? undefined : `open ${ref}`} dimColor={row.node?.kind === 'next_changed'} onPress={() => openDetail($, ref, row.node?.refKind, row.node?.lane ?? null, point)}>
+                    {text || ' ›'}
+                  </Button>
+                ) : (
+                  text && <Text wrap="truncate-end" dimColor={row.node?.kind === 'next_changed'}>{text}</Text>
+                )}
               </Box>
             )
           }

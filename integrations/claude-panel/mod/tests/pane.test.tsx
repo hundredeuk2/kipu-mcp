@@ -335,4 +335,11 @@ test('on a desktop the row text is the button (a native button drops its colours
   expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeTruthy()
   await ui.press({ key: 'row:0' })
   expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeFalsy()
+  // a name long enough to use up the row still leaves something to press
+  map.rows[0]!.node!.work = 'w'.repeat(64)
+  await $.command.run({ command: 'goal-map' })
+  const long = await ui.find({ key: 'row:0' })
+  expect(long?.type).toBe('Button')
+  await ui.press({ key: 'row:0' })
+  expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeTruthy()
 })

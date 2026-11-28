@@ -25,7 +25,7 @@ npx -y --package @hundredeuk2/kipu-mcp kipu init
 
 `kipu init` tells your agent to use it and keeps it in front of the agent: it adds the block below to `CLAUDE.md`, and hooks that put a summary in front of the agent when a session starts, and again after a compaction, and check, before the agent stops, that this session's commits are recorded. It changes only what is missing; `--dry-run` shows what it would do, `--client codex` or `all` sets Codex up too.
 
-The same works in the Claude desktop app's Code tab and in Codex (CLI and the ChatGPT desktop app). Codex, the desktop apps, sharing it with your team, and the Claude Code plugin: [docs/install.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md).
+It also runs in local sessions of the Claude desktop app's Code tab and of Codex in the ChatGPT desktop app; what was checked in each is in the install guide. Codex, the desktop apps, sharing it with your team, and the Claude Code plugin: [docs/install.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md).
 
 ## Tell your agent
 
