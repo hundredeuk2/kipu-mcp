@@ -200,6 +200,8 @@ export class Choices {
     }
     if (seq !== this.#seq) return
     await c.rewind()
+    // checked again after every wait: a close or another choice may have come in meanwhile
+    if (seq !== this.#seq) return
     await c.set(() => ({ status: 'open', ref, kind, lane, point, lines }))
   }
 }

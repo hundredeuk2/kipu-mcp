@@ -281,3 +281,21 @@ test('a slower record still loading does not replace a later move to another row
   await late
   expect(state).toEqual({ status: 'closed' })
 })
+
+test('a close during the last step of opening still wins', async () => {
+  let state: Detail = { status: 'closed' }
+  let releaseRewind: (() => void) | null = null
+  const c: Chooser = {
+    get: async () => state,
+    set: async next => (state = next(state)),
+    rewind: () => new Promise<void>(resolve => (releaseRewind = resolve)),
+    show: async ref => [`record ${ref}`],
+  }
+  const choices = new Choices()
+  const opening = choices.choose(c, 'B', 'work', 1, 'B1')
+  for (let i = 0; i < 50 && !releaseRewind; i++) await Promise.resolve() // B has loaded, its page is being rewound
+  await choices.close(c)
+  releaseRewind!()
+  await opening
+  expect(state).toEqual({ status: 'closed' })
+})
