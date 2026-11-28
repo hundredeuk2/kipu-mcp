@@ -304,6 +304,9 @@ export const register: Register = on => {
     const from = Math.min(await read($, detailStart), Math.max(0, all.length - window))
     const lines = all.slice(from, from + window)
     // Folded: next-action changes stay in the work's own line; the map keeps creation, decisions, state and links.
+    // a desktop draws text in a proportional face: the graph needs its monospaced face, and its rows drawn with no
+    // space between them, so the lines run on from row to row
+    const cellGrid = e.surface === 'terminal'
     const rows = visibleRows(map.rows, isFolded)
     // what the person has to answer stays on top, whatever page of the map is shown
     const room = Math.max(3, paneRows - 3 - (map.waiting.length ? map.waiting.length + 1 : 0) - (opened.status === 'open' ? lines.length + 4 : 0))
@@ -355,7 +358,7 @@ export const register: Register = on => {
             {map.waiting.map(w => (
               <Box key={`w-${w.work}`}>
                 <Text wrap="truncate-end">
-                  <Text color={laneColor(w.lane)} inverse>{` ${w.work} `}</Text>
+                  {cellGrid ? <Text color={laneColor(w.lane)} inverse>{` ${w.work} `}</Text> : <Text color="#ffffff" backgroundColor={laneColor(w.lane)}>{` ${w.work} `}</Text>}
                   <Text> {w.ask}</Text>
                 </Text>
               </Box>
@@ -365,6 +368,7 @@ export const register: Register = on => {
         {map.rows.length === 0 && (
           <Text dimColor>No kipu records in this project yet. They appear here once an agent calls set_work_context (or you run `kipu work set`).</Text>
         )}
+        <Box flexDirection="column" rowGap={0}>
         {shown.map((row, i) => {
           const ref = row.node?.ref
           // the row whose record is open is marked, so the box above says which point it is
@@ -376,7 +380,35 @@ export const register: Register = on => {
           const carried = row.node?.work ? (headListed.has(row.node.work) ? ` ${row.node.work} ↑` : ` ${row.node.work} `) : ''
           const fullChip = row.node?.work && (isHead || nameAt.has(i)) ? (isHead ? ` ${row.node.work} ` : carried) : ''
           // one terminal line, never wrapped under the graph; the open mark goes after the graph, so the lanes never shift
-          const { mark, time, chip, waiting, text } = fitRow(row, paneColumns, isOpen, fullChip)
+          // on a desktop the text is the row's button: two cells stay for it, so a long name never leaves nothing to press
+          const { mark, time, chip, waiting, text } = fitRow(row, cellGrid || !ref ? paneColumns : paneColumns - 2, isOpen, fullChip)
+          if (!cellGrid) {
+            // a desktop draws a Button natively and its children's colours with it: the coloured parts stay outside, and
+            // only the row's text is the button
+            return (
+              // the graph keeps its width; the button takes what is left, its text cut there rather than wrapped
+              <Box key={`r${start + i}`} columnGap={1}>
+                <Box flexShrink={0}>
+                <Text mono wrap="truncate-end">
+                  {runs(row.cells).map(run => (
+                    <Text color={laneColor(run.lane)}>{run.text}</Text>
+                  ))}
+                  {mark && <Text weight="bold">{mark}</Text>}
+                  {time && <Text dimColor>{time}</Text>}
+                  {chip && (isHead ? <Text color="#ffffff" backgroundColor={laneColor(row.node!.lane)}>{chip}</Text> : <Text color={laneColor(row.node!.lane)} dimColor>{chip}</Text>)}
+                  {waiting && <Text weight="bold">{waiting}</Text>}
+                </Text>
+                </Box>
+                {ref ? (
+                  <Button key={`row:${start + i}`} plain label={text ? undefined : `open ${ref}`} dimColor={row.node?.kind === 'next_changed'} onPress={() => openDetail($, ref, row.node?.refKind, row.node?.lane ?? null, point)}>
+                    <Text wrap="truncate-end">{text.trimStart() || '›'}</Text>
+                  </Button>
+                ) : (
+                  text && <Text wrap="truncate-end" dimColor={row.node?.kind === 'next_changed'}>{text.trimStart()}</Text>
+                )}
+              </Box>
+            )
+          }
           const line = (
             <Text wrap="truncate-end">
               {runs(row.cells).map(run => (
@@ -405,6 +437,7 @@ export const register: Register = on => {
             </Box>
           )
         })}
+        </Box>
       </Box>
     )
   })

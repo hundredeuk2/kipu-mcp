@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Docs: setting kipu up in the Claude desktop app's Code tab and in Codex in the ChatGPT desktop app, both checked; the session-start summary is added again after a compaction (checked in Claude Code).
+- The local marketplace also lists the goal map pane (`ledger-map`), so it can be installed where `--plugin-dir` is not available.
+- The pane in the Claude desktop app: the graph in the app's monospaced face with no space between rows, lane colours and the name chip kept outside the native row button (the row's text is the button).
+
 ## 0.2.0 — 2026-11-28
 
 Set a repository up in one command, open what a point on the map was, and keep the map on any terminal.

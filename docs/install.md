@@ -14,7 +14,9 @@ npm install -g @hundredeuk2/kipu-mcp
 
 In your project: `claude mcp add --transport stdio --scope local kipu -- npx -y @hundredeuk2/kipu-mcp`. To share it through the repository's `.mcp.json` instead, use `claude mcp add --transport stdio --scope project kipu -- npx -y @hundredeuk2/kipu-mcp`; Claude Code then asks each person once to accept the prompt for `kipu` (or approve it in `/mcp`).
 
-The session-start summary and the Stop check are hooks ([hooks.md](hooks.md)): with `kipu` installed globally, add `examples/claude-code-settings.json` to your project's `.claude/settings.json`.
+The session-start summary and the Stop check are hooks: `kipu init` adds them ([below](#set-the-repository-up-kipu-init); by hand: [hooks.md](hooks.md)).
+
+**In the Claude desktop app** — its Code tab runs Claude Code, so the same two steps apply: open a **Local** session on the project folder, and the server, the session-start summary (also after `/compact`) and the Stop check work as in the terminal (checked 2026-11-28). A cloud session does not reach a server on your machine. The goal map pane runs there too: [goal-map.md](goal-map.md#the-pane).
 
 ## Codex
 
@@ -27,11 +29,13 @@ args = ["-y", "@hundredeuk2/kipu-mcp"]
 default_tools_approval_mode = "approve"   # let kipu's writes through without asking (needed for codex exec)
 ```
 
-One entry serves every repository: Codex starts the server in the session's folder. `codex mcp add kipu -- npx -y @hundredeuk2/kipu-mcp` writes the first three lines; add the approval line yourself if you use `codex exec`, where a write cannot be approved. Codex hooks are set up separately ([hooks.md](hooks.md)).
+One entry serves every repository: Codex starts the server in the session's folder. `codex mcp add kipu -- npx -y @hundredeuk2/kipu-mcp` writes the first three lines; add the approval line yourself if you use `codex exec`, where a write cannot be approved. The hooks: `kipu init --client codex` (by hand: [hooks.md](hooks.md)).
 
-## Claude Desktop
+**In the ChatGPT desktop app** — Codex there reads the same `~/.codex/config.toml`. After adding the server, quit the app and open it again. Start a Codex task on the project folder, running locally, and trust the project when asked. Approve the two kipu hooks in **Review hooks** (in the composer) or **Settings > Hooks**. The server then starts in the project folder, and the session-start summary reaches the agent (checked 2026-11-28). Not checked in the app: the summary after a compaction, and the Stop check. The Codex IDE extension shares the configuration too. Its handling of hooks is not documented, and not checked here.
 
-`claude_desktop_config.json`; Desktop has no project folder, so name the repository:
+## Claude Desktop chat
+
+For a project, use the desktop app's Code tab (above). Its plain chat has no project folder, no hooks and no pane. The tools still work there on one repository you name, in `claude_desktop_config.json`:
 
 ```json
 {
@@ -75,7 +79,7 @@ Worktrees of a repository share the main checkout's `.kipu/` (worktrees of a bar
 Installing the server does not make an agent use it. In your project, `kipu init` (or `npx -y --package @hundredeuk2/kipu-mcp kipu init`) writes what is missing and leaves the rest as it is:
 
 - the instructions block (the README's [Tell your agent](../README.md#tell-your-agent), also `examples/AGENTS-snippet.md`) in `CLAUDE.md`, and with `--client codex` or `all` in `AGENTS.md`;
-- Claude Code's session-start hook and Stop hook in `.claude/settings.local.json` (personal: when git does not ignore it already, init adds it to `.git/info/exclude`, which stays in your clone; one already tracked, or re-included by a `!` rule in a `.gitignore`, is only reported), or with `--shared` in `.claude/settings.json` (committed with the repository). The session-start hook has no matcher, so it also runs after a compaction (whether Claude Code shows its text again then: [hooks.md](hooks.md));
+- Claude Code's session-start hook and Stop hook in `.claude/settings.local.json` (personal: when git does not ignore it already — Claude Code may have written a global ignore for it — init adds it to `.git/info/exclude`, which stays in your clone; one already tracked, or re-included by a `!` rule in a `.gitignore`, is only reported), or with `--shared` in `.claude/settings.json` (committed with the repository). The session-start hook has no matcher, so it also runs after a compaction, and Claude Code adds its summary again ([hooks.md](hooks.md));
 - with `--client codex` or `all`, both hooks in `.codex/hooks.json` — trust them in `/hooks`.
 
 Connecting the MCP server stays a separate step (`claude mcp add` / `codex mcp add`, above); init prints the command. To do it by hand instead, add the instructions block to `CLAUDE.md` or `AGENTS.md` and the hooks from [hooks.md](hooks.md).

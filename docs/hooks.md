@@ -28,7 +28,7 @@ The summary says when it was made (`As of 2026-11-27 19:06 +09:00; later records
 
 **As a Codex plugin** — Codex reads this folder's `.claude-plugin/marketplace.json` too: `codex plugin marketplace add /absolute/path/to/kipu-mcp`, then `codex plugin add kipu@kipu-local`, installs both hooks (`hooks/hooks.json`; trust them in `/hooks`). Codex installs a copy of the folder (node_modules and dist included): build before adding it, and run `codex plugin add` again after each rebuild. The plugin's MCP server does not start under Codex yet, because Codex does not fill in `${CLAUDE_PLUGIN_ROOT}` for MCP servers: register the server as in [install.md](install.md#codex).
 
-**Claude Desktop** has no hooks.
+**Claude Desktop chat** has no hooks. The desktop app's Code tab runs Claude Code, with the hooks above.
 
 ## Claude Code plugin
 
@@ -49,4 +49,4 @@ In your own project you choose: commit `.kipu/` to share the record with your te
 
 If the server is already registered with `claude mcp add`, remove that registration (`claude mcp remove kipu -s local`). Likewise, remove a hand-written SessionStart hook from settings. Otherwise both run, because Claude Code matches plugin servers by command, not by name. Through the plugin, the tools are named `mcp__plugin_kipu_kipu__<tool>`. Each worktree resolves to the main checkout's ledger, so `KIPU_ROOT` is not needed.
 
-Not verified yet: Whether Claude Code adds the session-start text again after compaction. The hook runs then, with `source: "compact"`, but the docs do not say whether the text is shown again. The `As of` line shows how old a summary is either way.
+After a compaction, the session-start hook runs again (`source: "compact"`), and Claude Code adds its text to the agent's context again: checked in the Claude desktop app's Code tab on 2026-11-28, after a manual `/compact`. Codex documents the same for its `SessionStart` hooks that match `compact`. The `As of` line shows how old a summary is either way.

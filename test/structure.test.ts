@@ -117,7 +117,9 @@ describe("names outside src/name.ts", () => {
       { re: /Work-context ledger \(([^)]+)\)/g, expect: [PRODUCT_NAME] },
       { re: /`([A-Za-z0-9]+-Work)\b/g, expect: [WORK_TRAILER] },
       { re: /`(\S+): no change`/g, expect: [PRODUCT_NAME] },
-      { re: /\b([a-z0-9-]+)@([a-z0-9-]+)-local\b/g, expect: [PRODUCT_NAME, PRODUCT_NAME] },
+      { re: /(?<![a-z0-9-])(?!ledger-map@)([a-z0-9-]+)@([a-z0-9-]+)-local\b/g, expect: [PRODUCT_NAME, PRODUCT_NAME] },
+      // the goal map pane is a second plugin of the same marketplace, under its mod's own name
+      { re: /\bledger-map@([a-z0-9-]+)-local\b/g, expect: [PRODUCT_NAME] },
       { re: /--scope local (\S+) --/g, expect: [MCP_SERVER_NAME] },
       { re: /codex mcp add (\S+) --/g, expect: [MCP_SERVER_NAME] },
     ],

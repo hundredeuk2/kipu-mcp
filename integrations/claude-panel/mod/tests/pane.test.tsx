@@ -41,6 +41,12 @@ test('the pane draws the project map from the map command, what waits on the per
     expect(await ui.find({ type: 'Text', text: /결제사 선택/ })).toBeTruthy()
     expect(await ui.find({ type: 'Text', text: /Recorded as active · 결제 연동/ })).toBeTruthy() // the head says what to do now
     expect(await ui.find({ type: 'Text', text: /Next action changed/ })).toBeFalsy() // next-action changes, folded
+    if (surface === 'desktop') {
+      // a desktop: the graph in its monospaced face, apart from the row's text
+      const graph = await ui.find({ type: 'Text', text: /◉/ })
+      expect(graph?.props.mono).toBe(true)
+      expect(graph!.text).not.toMatch(/Recorded as active/)
+    }
     await ui.press({ key: 'fold' })
     expect(await ui.find({ type: 'Text', text: /Next action changed · 결제 연동/ })).toBeTruthy()
     await ui.press({ key: 'fold' })
@@ -298,4 +304,44 @@ test('a close during the last step of opening still wins', async () => {
   releaseRewind!()
   await opening
   expect(state).toEqual({ status: 'closed' })
+})
+
+test('on a desktop the row text is the button (a native button drops its colours): pressing it opens the record', async ($, on) => {
+  const runs: string[][] = []
+  const map = structuredClone(shop)
+  map.rows[0]!.node!.ref = 'cart'
+  on('command.register', () => ({ value: { command: 'goal-map' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('clock.every', () => ({ value: undefined }))
+  on('clock.now', () => ({ value: 0 }))
+  on('session.cwd', () => ({ value: '/work/shop' }))
+  on('process.run', (_, e) => {
+    runs.push([...e.argv])
+    const ok = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
+    if (e.argv[1] === '--help') return ok('kipu')
+    if (e.argv[1] === 'show') return ok('cart · work active\npurpose      장바구니\n')
+    return ok(JSON.stringify(map))
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/work/shop', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'goal-map' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const row = await ui.find({ key: 'row:0' })
+  expect(row?.type).toBe('Button')
+  expect(row!.text).toMatch(/Recorded as active/)
+  expect(row!.text).not.toMatch(/[◉●│]/) // the coloured graph stays outside it
+  await ui.press({ key: 'row:0' })
+  expect(runs).toContainEqual(['kipu', 'show', 'cart'])
+  expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^▸ $/ })).toBeTruthy() // the open row is marked here too
+  expect((await ui.find({ key: 'row:0' }))!.text).not.toMatch(/^ /) // the button's text does not lean on a leading space
+  await ui.press({ key: 'row:0' })
+  expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeFalsy()
+  // a name long enough to use up the row still leaves something to press
+  map.rows[0]!.node!.work = 'w'.repeat(64)
+  await $.command.run({ command: 'goal-map' })
+  const long = await ui.find({ key: 'row:0' })
+  expect(long?.type).toBe('Button')
+  await ui.press({ key: 'row:0' })
+  expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeTruthy()
 })

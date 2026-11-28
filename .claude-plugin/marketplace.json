@@ -1,12 +1,22 @@
 {
   "name": "kipu-local",
-  "owner": { "name": "hundredeuk2" },
-  "description": "Local marketplace for the kipu plugin in this repository",
+  "owner": {
+    "name": "hundredeuk2"
+  },
+  "description": "Local marketplace for the kipu plugin and the goal map pane in this repository",
   "plugins": [
     {
       "name": "kipu",
       "source": "./",
       "description": "Work-context ledger MCP server with session-start and stop hooks"
+    },
+    {
+      "name": "ledger-map",
+      "source": "./integrations/claude-panel/mod",
+      "description": "The goal map pane beside the chat (a prototype mod; needs kipu on PATH)",
+      "author": {
+        "name": "hundredeuk2"
+      }
     }
   ]
 }

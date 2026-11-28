@@ -22,14 +22,16 @@ async function world() {
   // the user's Claude Code settings: a folder of the test's own, never the real one
   const config = join(w.base, "claude-config");
   await mkdir(config, { recursive: true });
-  const env = { ...w.env, PATH: `${bin}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: config };
+  // git without the person's global settings: a global ignore (Claude Code writes one) would change what init sees
+  const gitIsolation = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: join(w.base, "xdg") };
+  const env = { ...w.env, PATH: `${bin}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: config, ...gitIsolation };
   const run = (args: string[], extra: Record<string, string> = {}) => exec(process.execPath, [CLI, "init", ...args], { cwd: w.root, env: { ...env, ...extra } });
   const read = (rel: string) => readFile(join(w.root, rel), "utf8");
   const write = async (rel: string, text: string) => {
     await mkdir(join(w.root, rel, ".."), { recursive: true });
     await writeFile(join(w.root, rel), text);
   };
-  return { ...w, run, read, write, config, bin, env };
+  return { ...w, run, read, write, config, bin, env, gitIsolation };
 }
 
 describe("init", () => {
@@ -201,7 +203,7 @@ describe("init", () => {
 
   it("in a linked worktree it sets up that worktree, not the main checkout", async () => {
     const w = await world();
-    const git = (args: string[], cwd = w.root) => exec("git", ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+    const git = (args: string[], cwd = w.root) => exec("git", ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd, env: { ...process.env, ...w.gitIsolation, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
     await rm(join(w.root, ".git"), { recursive: true }); // a real repository this time: worktrees need one
     await git(["init", "-q"]);
     await git(["commit", "--allow-empty", "-qm", "init"]);
@@ -253,7 +255,7 @@ describe("init", () => {
 
   it("keeps the personal settings file out of git through info/exclude, once; a tracked one is only reported", async () => {
     const w = await world();
-    const git = (args: string[]) => exec("git", ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: w.root, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+    const git = (args: string[]) => exec("git", ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: w.root, env: { ...process.env, ...w.gitIsolation, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
     await rm(join(w.root, ".git"), { recursive: true });
     await git(["init", "-q"]);
     const out = (await w.run([])).stdout;
@@ -264,7 +266,7 @@ describe("init", () => {
     expect((await w.read(".git/info/exclude")).match(/settings\.local\.json/g)).toHaveLength(1);
     // tracked already: reported, not changed
     const t = await world();
-    const tgit = (args: string[]) => exec("git", ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: t.root, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+    const tgit = (args: string[]) => exec("git", ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: t.root, env: { ...process.env, ...t.gitIsolation, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
     await rm(join(t.root, ".git"), { recursive: true });
     await tgit(["init", "-q"]);
     await t.write(".claude/settings.local.json", "{}");
@@ -276,7 +278,7 @@ describe("init", () => {
   it("a .gitignore rule that re-includes the settings file is reported and nothing is added; a line already there is not added twice; with the plugin, nothing", async () => {
     const mk = async () => {
       const w = await world();
-      const git = (args: string[]) => exec("git", ["-c", "commit.gpgsign=false", ...args], { cwd: w.root });
+      const git = (args: string[]) => exec("git", ["-c", "commit.gpgsign=false", ...args], { cwd: w.root, env: { ...process.env, ...w.gitIsolation } });
       await rm(join(w.root, ".git"), { recursive: true });
       await git(["init", "-q"]);
       return w;
