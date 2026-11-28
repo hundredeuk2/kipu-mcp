@@ -5,7 +5,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CLI_NAME, ENV_PREFIX, MCP_BIN_NAME, MCP_SERVER_NAME, PACKAGE_NAME, PRODUCT_NAME, STORE_DIR, VERSION, WORK_TRAILER } from "../src/name.ts";
+import { CLI_NAME, ENV_PREFIX, MCP_BIN_NAME, MCP_SERVER_NAME, PACKAGE_NAME, PRODUCT_NAME, REGISTRY_NAME, STORE_DIR, VERSION, WORK_TRAILER } from "../src/name.ts";
 import { PKG_DIR } from "./helpers.ts";
 
 const SRC = join(PKG_DIR, "src");
@@ -53,6 +53,19 @@ describe("package structure", () => {
     expect(lock.version).toBe(VERSION);
     expect(lock.packages?.[""]?.version).toBe(VERSION);
     expect((await json(".claude-plugin/plugin.json")).version).toBe(VERSION);
+    expect((await json("integrations/claude-panel/mod/.claude-plugin/plugin.json")).version).toBe(VERSION);
+  });
+
+  it("the MCP Registry entry (server.json) matches package.json and src/name.ts", async () => {
+    const json = async (file: string) => JSON.parse(await readFile(join(PKG_DIR, file), "utf8")) as Record<string, any>;
+    const pkg = await json("package.json");
+    const server = await json("server.json");
+    expect(pkg.mcpName).toBe(REGISTRY_NAME);
+    expect(server.name).toBe(REGISTRY_NAME);
+    expect(server.title).toBe(PRODUCT_NAME);
+    expect(server.version).toBe(VERSION);
+    expect(server.packages).toEqual([{ registryType: "npm", identifier: PACKAGE_NAME, version: VERSION, transport: { type: "stdio" } }]);
+    expect(server.description.length).toBeLessThanOrEqual(100); // the registry refuses longer
   });
 
   it("the product name is written only in src/name.ts", async () => {

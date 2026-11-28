@@ -135,7 +135,8 @@ const shortTime = (at: string | null) => {
 /** The parts after the graph, budgeted in order of what matters: mark, time, the work's name, waiting mark, text. */
 export function fitRow(row: MapRow, columns: number, mark: string, name: string) {
   let left = columns - 1 - row.cells.length;
-  const shownMark = mark && left >= 2 ? `${mark} ` : "";
+  // two cells for the mark on every row that has room, so a marked row's time stays in line with the others
+  const shownMark = left >= 2 ? `${mark || " "} ` : "";
   left -= cellsOf(shownMark);
   const time = row.node && left >= 13 + 4 ? ` ${shortTime(row.node.at)} ` : "";
   left -= cellsOf(time);

@@ -1,1 +1,1 @@
-{"name": "ledger-map", "version": "0.2.0", "description": "The kipu goal map of this session's project, as a git-graph pane beside the chat", "author": {"name": "hundredeuk2"}, "types": "./types/index.d.ts"}
+{"name": "ledger-map", "version": "0.2.1", "description": "The kipu goal map of this session's project, as a git-graph pane beside the chat", "author": {"name": "hundredeuk2"}, "types": "./types/index.d.ts"}

@@ -108,7 +108,8 @@ export const cellsOf = (text: string) => [...text].reduce((n, c) => n + cellWidt
  */
 export function fitRow(row: MapRow, columns: number, isOpen: boolean, name: string) {
   let left = columns - 1 - row.cells.length
-  const mark = isOpen && left >= 2 ? '▸ ' : ''
+  // two cells for the open mark on every row that has room, so the open row's time stays in line with the others
+  const mark = left >= 2 ? (isOpen ? '▸ ' : '  ') : ''
   left -= cellsOf(mark)
   const time = row.node && left >= 13 + 4 ? ` ${shortTime(row.node.at)} ` : ''
   left -= cellsOf(time)
