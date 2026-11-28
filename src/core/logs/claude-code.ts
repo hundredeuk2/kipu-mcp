@@ -110,7 +110,7 @@ export class ClaudeCodeLogs extends SessionLogSource {
       return { client: this.client, session, message: id, role: "assistant", at, text: this.blocksText(message.content, ["text"]).text, cwd: "" };
     }
     const { text, other } = this.blocksText(message.content, ["text"]);
-    const human = this.str(message.role) === "user" && obj.isMeta !== true && obj.isSidechain !== true && !other && text.trim() !== "" && !GENERATED.test(text);
+    const human = this.str(message.role) === "user" && obj.isMeta !== true && obj.isSidechain !== true && obj.isCompactSummary !== true && !other && text.trim() !== "" && !GENERATED.test(text);
     return { client: this.client, session, message: id, role: human ? "user" : "other", at, text, cwd: "" };
   }
 

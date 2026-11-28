@@ -17,7 +17,7 @@ describe("Claude Code adapter (synthetic fixture)", () => {
     expect(user).toMatchObject({ status: "found", msg: { role: "user" } });
     const assistant = await SessionLogs.fromEnv(logs).find("claude-code", root, CLAUDE_SESSION, "a-1");
     expect(assistant).toMatchObject({ status: "found", msg: { role: "assistant", text: "Toss로 진행하겠습니다." } });
-    for (const id of ["t-1", "m-meta", "m-cmd", "s-1"]) {
+    for (const id of ["t-1", "m-meta", "m-cmd", "s-1", "c-sum"]) { // c-sum: the client's compaction summary, written by the model
       expect(await SessionLogs.fromEnv(logs).find("claude-code", root, CLAUDE_SESSION, id)).toMatchObject({ status: "found", msg: { role: "other" } });
     }
     expect(await SessionLogs.fromEnv(logs).find("claude-code", root, CLAUDE_SESSION, "nope")).toEqual({ status: "not_found" });
