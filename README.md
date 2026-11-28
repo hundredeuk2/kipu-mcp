@@ -2,7 +2,11 @@
 
 **Knots of what you and your AI agents decided — tied into a map you can read like `git log --graph`.**
 
-![The kipu goal map: goals as lanes, decisions as knots, a superseded decision linked to what replaced it](assets/goal-map.png)
+A local work-context ledger for AI coding agents: what you are working on, which decisions are current, and why plans changed.
+
+![The kipu goal map: goals as lanes, decisions as knots, a superseded decision linked to what replaced it](https://raw.githubusercontent.com/hundredeuk2/kipu-mcp/main/assets/goal-map.png)
+
+*The goal map of a demo repository.*
 
 Working with an agent, you accept suggestions fast. A few hours later it is hard to say what you actually decided, which choices were the agent's, and where to go back to. kipu keeps that lineage in your repository and shows it beside your work: where you are, how you got there, and which point to return to.
 
@@ -11,12 +15,12 @@ The name comes from the Inca *khipu* (quipu), a record kept in knotted cords. He
 > **한국어 소개.** AI와 일하다 보면 추천과 결과를 빨리빨리 받아들이느라, 내가 뭘 정했는지, 지금 어디까지 왔는지 놓치기 쉽습니다. kipu는 잉카의 매듭 기록(키푸)처럼 AI 에이전트와의 의사결정 계보를 엮어 둡니다. 이정표가 git graph처럼 같이 보이니, 어디까지 왔고 어디서 되돌리면 되는지 바로 알 수 있습니다.
 
 - **What you are working on** — purpose, status, next action, the goal it serves, and what it waits for you to decide.
-- **Which decisions are current** — what replaced what, and why. Nothing is overwritten.
-- **Who decided** — `decided_by: user` is accepted only when it cites your own message in this project's Claude Code or Codex session log. Otherwise the record says `agent`.
+- **Which decisions are current** — what replaced what, and why. Superseded decisions stay in the history.
+- **Who decided** — `decided_by: user` needs evidence: your own message in this project's Claude Code or Codex session log, or a quote you confirm yourself through the CLI. A user claim without it is refused; the agent's own choices are recorded as `agent` ([how it is checked](docs/provenance.md)).
 
-The next session, in any client, picks up where the last one stopped.
+The next session reads it back through `resume_context`, or the session-start hook puts a summary in front of it.
 
-- Plain Markdown in `<repo>/.kipu/`. No database, no service; commit it to share with your team or ignore it.
+- Plain Markdown in `<repo>/.kipu/`. No database, no hosted service; commit it to share with your team or ignore it.
 - One stdio MCP server for Claude Code, Codex and Claude Desktop, a CLI with the same operations, session-start and Stop hooks, and the map in a browser window or a pane beside your agent.
 - Node 20 or newer. Two runtime dependencies: `@modelcontextprotocol/server`, `zod`.
 
@@ -42,7 +46,7 @@ claude plugin install kipu@kipu-local --scope local
 
 **Claude Code, the MCP server only:** `claude mcp add --transport stdio --scope local kipu -- node $KIPU/dist/mcp/main.js`. To share it through the repository's `.mcp.json` instead, use `claude mcp add --transport stdio --scope project kipu -- node $KIPU/dist/mcp/main.js`; Claude Code then asks each person once to accept the prompt for `kipu` (or approve it in `/mcp`).
 
-**Codex** (`codex mcp add kipu -- node $KIPU/dist/mcp/main.js`, or in `~/.codex/config.toml`):
+**Codex** (in `~/.codex/config.toml`, also in `examples/codex-config.toml`):
 
 ```toml
 [mcp_servers.kipu]
@@ -51,7 +55,7 @@ args = ["/absolute/path/to/kipu-mcp/dist/mcp/main.js"]
 default_tools_approval_mode = "approve"   # let kipu's writes through without asking (needed for codex exec)
 ```
 
-One entry serves every repository: Codex starts the server in the session's folder. Codex hooks are set up separately ([docs/hooks.md](docs/hooks.md)).
+One entry serves every repository: Codex starts the server in the session's folder. `codex mcp add kipu -- node $KIPU/dist/mcp/main.js` writes the first three lines; add the approval line yourself if you use `codex exec`, where a write cannot be approved. Codex hooks are set up separately ([docs/hooks.md](docs/hooks.md)).
 
 **Claude Desktop** (`claude_desktop_config.json`; Desktop has no project folder, so name the repository):
 
@@ -67,7 +71,7 @@ One entry serves every repository: Codex starts the server in the session's fold
 }
 ```
 
-All worktrees of a repository share one record (the main worktree's `.kipu/`). Outside a repository the tools answer `no_repo` and write nothing. Copies of these configs are in `examples/`.
+Worktrees of a repository share the main checkout's `.kipu/` (worktrees of a bare repository keep separate records). `KIPU_ROOT` overrides where the record is. Outside a repository the tools answer `no_repo` and write nothing. Copies of these configs are in `examples/`.
 
 ## Quick start (CLI): first work item → first decision → resume
 

@@ -4,3 +4,4 @@ dist/
 # kipu's own ledger of its development stays local
 .kipu/
 .claude/settings.local.json
+.DS_Store

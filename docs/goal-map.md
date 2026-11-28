@@ -22,8 +22,8 @@ kipu view --input graph.json --no-open
 # Generate directly, or pipe a graph snapshot:
 kipu view --no-open --purpose dev
 kipu graph --json | kipu view
-# Development / tests are marked separately in usage.jsonl:
-kipu view --input test/fixtures/graph-v1/changes.json --no-open --purpose dev
+# Development / tests are marked separately in usage.jsonl (the fixture is in a source checkout only):
+kipu view --input "$KIPU/test/fixtures/graph-v1/changes.json" --no-open --purpose dev
 ```
 
 Without `--input`, `view` accepts JSON on stdin, or generates the current repository graph when stdin is empty. Use `view --no-open --purpose dev` directly; `--no-activity` skips git activity for direct generation. All record text remains unchanged and is escaped; the HTML has no CDN, font downloads or network calls. Light/dark themes follow the device or the Theme selector. A snapshot does not update when reopened: generate it again for newer records.

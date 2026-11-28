@@ -2,7 +2,7 @@
 
 ## Design
 
-kipu is written as small objects with one job each, so a new client, rule, tool or screen is a new class rather than an edit to an old one. `test/structure.test.ts` holds these lines.
+kipu is written as small objects with one job each, so a new rule, tool, command or screen is a new class rather than an edit to an old one. A new session-log client is a new `SessionLogSource` subclass plus one entry in the closed `LOG_CLIENTS` list. `test/structure.test.ts` holds these lines.
 
 | layer | objects | what varies by subclass or implementation |
 |---|---|---|
@@ -10,7 +10,7 @@ kipu is written as small objects with one job each, so a new client, rule, tool 
 | storage (`src/core/store`) | `SnapshotReader`, `WorkReader`/`WorkWriter`, `DecisionReader`/`DecisionWriter`, `StoreHousekeeping` → `MarkdownRecordStore` | the backend; `RecordCodec` → `WorkCodec`, `DecisionCodec` per record kind |
 | session logs (`src/core/logs`) | `SessionLogSource` → `ClaudeCodeLogs`, `CodexLogs`; `SessionLogs` | the client: the base holds the shared steps (template method), a subclass reads one format |
 | freshness (`src/core/freshness.ts`) | `FreshnessRule` → `ClosedWithOldNext`, `ClosedStillWaiting`; `FreshnessPolicy` | the rule: a new "no longer true" case is a new class |
-| services (`src/core/services`) | `WorkService`, `DecisionService`, `SearchService`, `ResumeService`, `Doctor`, `GoalGraphBuilder`, `EvidenceFinder`; `EvidenceResolver`, `ProvenanceJudge` | — each depends only on the interfaces it uses (`Clock`, `ScopeSource`, `CommitSource`, the store's readers and writers) |
+| services (`src/core/services`) | `WorkService`, `DecisionService`, `SearchService`, `ResumeService`, `Doctor`, `GoalGraphBuilder`, `EvidenceFinder`, `SessionReview`; `EvidenceResolver`, `ProvenanceJudge` | — each depends only on the interfaces it uses (`Clock`, `ScopeSource`, `CommitSource`, `WorkCommitSource`, the store's readers and writers) |
 | facade (`src/core/ledger.ts`) | `Ledger` | — wires the defaults; `LedgerParts` replaces any collaborator |
 | MCP (`src/mcp`) | `LedgerTool` → one class per tool | the tool |
 | CLI (`src/cli`) | `Cli`; `CliCommand` → `LedgerCommand` → one class per command | the command; `LedgerCommand` shares repository, usage log, errors and `--json` |
