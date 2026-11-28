@@ -23,7 +23,7 @@ async function shop() {
 }
 
 describe("map: one read for every host that shows the goal map beside the product", () => {
-  it("answers terminal rows with the browser's labels, and only the version while the ledger is unchanged", async () => {
+  it("answers terminal rows with the map's labels, and only the version while the ledger is unchanged", async () => {
     const { world, ledger } = await shop();
     const first = await new MapReader(world.root, ledger).read({ format: "rows" });
     if (first.status !== "ok" || first.format !== "rows") throw new Error("expected rows");
@@ -70,24 +70,15 @@ describe("map: one read for every host that shows the goal map beside the produc
     const heads = map.rows.flatMap((r) => (r.node?.head ? [r.node] : []));
     expect(heads.find((n) => n.work === "cart")?.waiting).toBe("결제사 선택");
     expect(heads.find((n) => n.work === "search")).not.toHaveProperty("waiting");
-    const page = await new MapReader(world.root, ledger).read({ format: "html" });
-    if (page.status !== "ok" || page.format !== "html") throw new Error("expected html");
-    expect(page.html).toMatch(/<section id="waiting"[^>]*>.*Waiting on you.*cart.*결제사 선택.*<\/section>/s); // drawn, not only in the data
     await ledger.setWorkContext({ work_id: "cart", waiting_on_user: "", reason: "골랐음" }, "cli");
-    const none = await new MapReader(world.root, ledger).read({ format: "html" });
-    expect(none.status === "ok" && none.format === "html" && none.html).not.toContain('id="waiting"');
-  });
-
-  it("answers the map page for hosts with a web view", async () => {
-    const { world, ledger } = await shop();
-    const page = await new MapReader(world.root, ledger).read({ format: "html" });
-    expect(page.status === "ok" && page.format === "html" && page.html).toContain("장바구니");
+    const none = await new MapReader(world.root, ledger).read({ format: "rows" });
+    expect(none.status === "ok" && none.waiting).toEqual([]);
   });
 
   it("from the CLI: one JSON line, no_project outside a repository, and a bad format is refused", async () => {
     const { world } = await shop();
     const run = (args: string[], cwd: string) => exec(process.execPath, [CLI, "map", ...args], { cwd, env: world.env });
-    const { stdout } = await run(["--format", "html"], world.root);
+    const { stdout } = await run(["--format", "rows"], world.root);
     expect(stdout.trim().split("\n")).toHaveLength(1);
     const answer = JSON.parse(stdout) as { status: string; version: string };
     expect(answer.status).toBe("ok");
@@ -95,5 +86,6 @@ describe("map: one read for every host that shows the goal map beside the produc
     const outside = await mkdtemp(join(tmpdir(), "kipu-norepo-"));
     expect(JSON.parse((await run([], outside)).stdout)).toEqual({ status: "no_project" });
     await expect(run(["--format", "svg"], world.root)).rejects.toThrow();
+    await expect(run(["--format", "html"], world.root)).rejects.toThrow(); // the map page is gone: panels draw rows
   });
 });

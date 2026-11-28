@@ -1,4 +1,4 @@
-// The goal map as terminal text: the same layout the browser draws (layoutGoalMap), turned from pixels into cells.
+// The goal map as terminal text: the layout (layoutGoalMap), turned from pixels into cells.
 // One node row per record, newest on top, and a connector row between two node rows where a line turns or where
 // two records of one lane follow each other.
 // Each lane is two cells wide: the lane's own glyph, then a filler that carries a horizontal line to the right.
@@ -55,7 +55,7 @@ export function textGraph(layout:Layout, graph:GoalGraph, copy:typeof viewCopy=v
   };
 
   for(const e of layout.edges){
-    if(e.kind==='supersession')continue; // decision-to-decision arcs: the browser's detail, not the shape
+    if(e.kind==='supersession')continue; // decision-to-decision arcs: a detail, not the shape
     let a={lane:laneOf(e.x1),row:rowOf(e.y1)},b={lane:laneOf(e.x2),row:rowOf(e.y2)};
     if(a.row>b.row)[a,b]=[b,a]; // a on top
     const color=e.kind==='merge'?laneOf(e.x1):laneOf(e.x2);

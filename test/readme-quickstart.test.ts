@@ -1,5 +1,5 @@
 // the CLI quick start (docs/cli.md) must work as pasted in a default zsh and in bash.
-// Runs the page's own code blocks against the built CLI, in a temporary repository with synthetic logs.
+// Runs that page's own code blocks against the built CLI, in a temporary repository with synthetic logs.
 
 import { execFile, execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";

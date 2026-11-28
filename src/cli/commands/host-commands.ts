@@ -29,9 +29,9 @@ export class HookCommand extends CliCommand {
 export class MapCommand extends CliCommand {
   readonly name = "map";
   readonly usage = [
-    "map [--format rows|html] [--since VERSION]",
+    "map [--format rows] [--since VERSION]",
     '              the goal map for a panel beside the product, as one JSON line: {"status":"unchanged"} when',
-    "              the ledger is still at VERSION. rows: terminal text rows (default); html: the map page",
+    "              the ledger is still at VERSION: the map as terminal text rows",
   ];
 
   // polled every few seconds by panels: one JSON line, no usage log, "no project" is an answer

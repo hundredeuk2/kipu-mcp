@@ -15,9 +15,9 @@ kipu is written as small objects with one job each, so a new rule, tool, command
 | MCP (`src/mcp`) | `LedgerTool` → one class per tool | the tool |
 | CLI (`src/cli`) | `Cli`; `CliCommand` → `LedgerCommand` → one class per command | the command; `LedgerCommand` shares repository, usage log, errors and `--json` |
 | hooks (`src/hook`) | `AgentHook` → `SessionStartHook`, `StopHook` | the event; the base guarantees a hook never throws |
-| map (`src/live`) | `MapReader`; `MapRenderer` → `HtmlMapRenderer`, `RowsMapRenderer` | how the map is drawn |
+| map (`src/live`) | `MapReader`; `MapRenderer` → `RowsMapRenderer` | how the map is drawn |
 
-The map's layout and label code (`src/view/layout.ts`, `labels.ts`) stays as self-contained functions on purpose: the map page runs the same source, inlined.
+The map's layout and label code (`src/view/layout.ts`, `labels.ts`) stays as plain functions over the graph model, so any other way of drawing the map can reuse them.
 
 ## Package layout
 
@@ -26,4 +26,4 @@ The map's layout and label code (`src/view/layout.ts`, `labels.ts`) stays as sel
 - `src/cli` — the CLI; imports `core` and `hook`.
 - `src/hook` — the session-start and Stop hooks, run through the CLI.
 - `src/live` — `map.ts`, the one read every panel asks: the map, or "unchanged" by ledger version.
-- `integrations` — prototype hosts beside the product (Orca sidebar panel, Claude Code pane); not part of the published package.
+- `integrations` — the prototype Claude Code pane; not part of the published package.

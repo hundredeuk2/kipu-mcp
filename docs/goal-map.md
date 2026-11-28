@@ -1,38 +1,35 @@
 # The goal map
 
-The goal map is shown in a panel beside your agent, never in a separate window. Each panel asks the ledger the same question and only draws the answer.
+The goal map is shown in a pane beside your agent, as terminal text, never in a separate window or a web page.
 
-## Panels
+## The pane
 
 **Claude Code** — a pane beside the chat (`integrations/claude-panel/mod`, a prototype mod). It opens at session start, redraws every 3 seconds from the session's project, puts what waits for you on top, folds next-action changes (`f`), and pages with `j`/`k`; `/goal-map` opens it again. It runs `kipu` from your PATH (`npm link` in a checkout, or a global install once published), else the build in kipu's own repository. Load it for a session with `claude --plugin-dir /absolute/path/to/kipu-mcp/integrations/claude-panel/mod`. A project with no records says so instead of drawing an empty pane.
 
-**Orca** — a right-sidebar panel (`integrations/orca-panel`, a prototype) showing the map page below.
-
-**The question every panel asks:** `kipu map [--format rows|html] [--since VERSION]`, run in the project's folder. It prints one JSON line: the map as terminal rows (`rows`, the default: box-drawing cells, one row per record, with a line between records of one lane) or as the map page (`html`), with the ledger's `version`. Given the version it already shows, an unchanged ledger answers only `{"status":"unchanged","version":…}` after one look at the record files. Outside a repository it answers `{"status":"no_project"}`. The rows answer also lists `waiting` (what open works wait for the person, with their lane), and an open work's head row is titled with its next action instead of its purpose. A worktree reads its main checkout's record, so agents in worktrees and branches of one project share one map.
+**The question it asks:** `kipu map [--format rows] [--since VERSION]`, run in the project's folder. It prints one JSON line: the map as rows of box-drawing cells, one row per record, with the ledger's `version`. Given the version it already shows, an unchanged ledger answers only `{"status":"unchanged","version":…}` after one look at the record files. Outside a repository it answers `{"status":"no_project"}`. The answer also lists `waiting` (what open works wait for the person, with their lane), and an open work's head row is titled with its next action instead of its purpose. A worktree reads its main checkout's record, so agents in worktrees and branches of one project share one map.
 
 ## Reading the map
 
-The rows and the map page share one layout (`src/view/layout.ts`). The page (Orca sidebar) adds what a web view can: the dotted curve from a superseded decision to its replacement, hover and details, the **Information** panel. The terminal rows draw the lanes, branches, merges and records, not those. The page takes **graph contract v1 JSON** (below), including the optional v1.1 coverage and activity fields; it does not infer missing parent links. All record text is escaped; the page has no CDN, font downloads or network calls. Light/dark themes follow the device or the Theme selector.
+It reads like a git graph: newest record on top, one row per record with its time and text on the right, one coloured lane per goal.
 
-The map reads like a git graph (VS Code's Git Graph): newest record on top, one compact row per record with its text in a column on the right, one coloured lane per goal. A work branches off its goal's lane one row before its first record (from its current goal, dotted while that link was not yet recorded); a finished work merges back into its goal one row after it ends, a dropped one stops, and a replacement continues the goal's lane from the record where the goal changed. A lane is reused once its branch has ended. The work's ID/title label sits on its latest row. A small **Information** button opens the rest. Hover or keyboard-focus a node for its title, kind, readable date and attribution (Owner with evidence status, AI, or recording client); select it to read the full supplied record. Details include choice, reason, alternatives, provenance, the stored quote and session/message IDs. Missing fields, including empty alternatives, are grouped in a closed **Not recorded** section at the end. The original session log is not embedded; quotes remain capped by the producer at 200 characters. Close details or press Escape to return to the graph. On narrow screens details occupy at most 48% of the height.
+| mark | meaning |
+|---|---|
+| `◉` | an open work's current state (its row shows the next action) |
+| `●` | a record: the work created, a state or next-action change, a decision recorded or superseded |
+| `○` | a record whose link to its goal was written later, or an open work with no record for days |
+| `■` / `✕` | a finished work (it merges back into its goal one row later) / a dropped one (it stops) |
+| `◆` | where the ledger started |
+| `│` `├─╯` | a work's line, and where it branches off or merges back into its goal |
+| `┆` `┄` | dotted: a stretch before the link was recorded, a replacement being prepared, or a transition with no recorded time |
+| `┄┼┄` | a compaction (below) |
 
-The graph shows newest records at the top and older records below. Each work is named once beside its latest point; hover or focus its name for counts of superseded decisions, goal transitions and parent changes. A child branches from its current parent at its oldest point below, including a replacement child. Completed work ends in a square and merges back into its goal one row later, and parent paths never extend above their own endpoints. Thin dotted historical segments indicate that creation or parent linkage had not yet been recorded; they do not backdate an event. **Linked here** marks each actual parent change, with From → To in the tooltip. Creation/link nodes identify late linkage and a later-created parent; decision nodes do not inherit these warnings. Labels have space beside each lane; a directional cue appears when there is more horizontal graph content.
-
-Only the current top-level goal path uses a thick trunk; child paths are thinner. Active endpoints are filled circles, completed endpoints squares, and dropped endpoints crosses. Superseded decisions are faded and crossed out, with a purple dotted curve beside the trunk leading to their replacement. Their tooltip names the replacement. If a work transition has no recorded time, only its connector is dotted; the new goal retains its main path.
-
-Name tooltips start with the producer's current parent chain; an unrecorded connection is shown as `(연결 미기록)`. In a narrow panel, wide graphs scroll horizontally using the More cue.
-
-**Information** keeps the current work cards, activity, coverage, theme, filters, branch list and source metadata available without putting them on the initial canvas. Human attribution is distinct from verification of quoted log evidence. Dates and omissions remain explicit in this panel; activity is an author-date proxy, not a missing-decision rate.
-
-A dropped work with a replacement branches at its matching replaced_by_changed event. The replacement continues on the thick left trunk of that goal chain; the old goal ends on a faded side branch. Chains continue through A→B→C, including child goals. Earlier records of an already existing replacement remain visible as a dotted incoming branch. When the transition event is absent, the viewer does not invent a date: it connects after the old goal's last available record with a dotted line and explains this in the summary and Information.
+A work branches off its goal's lane one row before its first record; a replacement continues the goal's lane from the record where the goal changed, and the old work ends on its own side lane. A lane is reused once its branch has ended. Each work is named once, on its latest row. Superseded decisions keep their own rows (`Decision superseded`); the old choice stays in the record. Unknown event kinds are left out.
 
 **Compactions** are a dashed mark (`┄┼┄`) at the moment an agent's context was compacted, across the lanes of the works that agent's session wrote to, where those works run at that moment (a lane another work reuses is not marked); other lanes run on. The row also names those works. The row says which client, and why and how much context was left when the client logs it (Codex logs only the time). From that point the session's agent worked from a summary of what came before, so its later records on those lanes are the ones to check. Records on the same lanes can still come from another session: records do not say which session wrote them. A panel redraws when a record changes, so a compaction shows up with the next record written after it.
 
-Days with commits but no ledger events appear as dashed trunk sections only when ledger_started_at is known and the day is not before it. No pre-ledger gaps are drawn. Dashed node borders indicate late parent links or stale active/blocked records; summaries explain the mark. Unknown event kinds are omitted. Unsafe activity error text is reduced to one of five fixed categories. Record strings are inserted literally, never as markup.
-
 ## The model (`graph --json`)
 
-Where the work was heading, how far it got, and what changed and why. The ledger is the material; `graph --json` turns it into one read-only model that any panel can draw (the map page, the terminal rows).
+Where the work was heading, how far it got, and what changed and why. The ledger is the material; `graph --json` turns it into one read-only model that any panel can draw.
 
 **Goal links** on a work item, both optional:
 - `parent`: the work id of the goal it serves (`work set --parent ID`). A work without one is top-level, which is how records written before this field read.
