@@ -54,7 +54,7 @@ describe('offline renderer and CLI',()=>{
   g.coverage!.entries_skipped=[];expect(renderGoalMap(g)).toContain('History entries skipped <strong>0</strong>');delete g.coverage!.entries_skipped;expect(renderGoalMap(g)).toContain('History entries skipped <strong>Not provided</strong>');
  });
 
- it('integrates real goalGraph v1.1, direct view, graph JSON pipeline and dev usage',async()=>{
+ it('integrates real goalGraph v1.1, the graph JSON pipeline into the map page, and dev usage',async()=>{
   const world=await makeWorld({logs:false}),ledger=new Ledger(world.root,{logs:world.logs}),cli=join(PKG_DIR,'src/cli/main.ts');
   await ledger.setWorkContext({work_id:'goal',purpose:'Integration goal',top_level:true},'cli');
   await ledger.setWorkContext({work_id:'child',purpose:'Integration child'},'cli');
@@ -67,22 +67,14 @@ describe('offline renderer and CLI',()=>{
   const run=async(args:string[],stdin='')=>{const p=exec(process.execPath,[cli,...args,'--root',world.root,'--purpose','dev'],{env:world.env});p.child.stdin?.end(stdin);return p;};
   expect((await run(['graph'])).stdout).toContain('Integration goal');
   const json=(await run(['graph','--json'])).stdout;expect(JSON.parse(json).minor).toBe(1);
-  await run(['view','--no-open'],json);expect(await readFile(join(world.root,'.kipu/view.html'),'utf8')).toContain('Integration goal');
-  await run(['view','--no-open']);expect(await readFile(join(world.root,'.kipu/view.html'),'utf8')).toContain('History entries skipped <strong>1</strong>');
-  const mixed=JSON.parse(json);mixed.events.push({...mixed.events[0],kind:'future_kind'});await run(['view','--no-open'],JSON.stringify(mixed));expect(await readFile(join(world.root,'.kipu/view.html'),'utf8')).toContain('Unsupported events omitted <strong>1</strong>');
-  const usage=await readUsage(join(world.root,'.kipu/usage.jsonl'));expect(usage.filter(e=>e.tool==='goal_graph')).toHaveLength(2);expect(usage.filter(e=>e.tool==='view')).toHaveLength(3);expect(summarizeUsage(usage)).toMatchObject({total:0,dev_excluded:5});
+  expect(renderGoalMap(JSON.parse(json))).toContain('Integration goal');
+  expect(renderGoalMap(JSON.parse(json))).toContain('History entries skipped <strong>1</strong>');
+  const mixed=JSON.parse(json);mixed.events.push({...mixed.events[0],kind:'future_kind'});expect(renderGoalMap(mixed)).toContain('Unsupported events omitted <strong>1</strong>');
+  const usage=await readUsage(join(world.root,'.kipu/usage.jsonl'));expect(usage.filter(e=>e.tool==='goal_graph')).toHaveLength(2);expect(usage.filter(e=>e.tool==='view')).toHaveLength(0);expect(summarizeUsage(usage)).toMatchObject({total:0,dev_excluded:2});
  });
  it('escapes HTML and script-data in every record position, with no network dependencies',async()=>{
   const g=await fixture(),attack='</script><img src=x onerror="globalThis.PWNED=1">&\u2028';g.root=attack;g.works[0]!.purpose=attack;g.decisions[0]!.reason=attack;g.events[0]!.reason=attack;
   g.coverage!.entries_skipped=[{path:'bad.md',reason:'bad history',count:2}];const html=renderGoalMap(g);expect(html).toContain('History entries skipped <strong>2</strong>');expect(html).not.toContain(attack);expect(html.match(/<script>/g)).toHaveLength(1);expect(html.match(/<\/script>/g)).toHaveLength(1);expect(html).toContain('default-src \'none\'');expect(html).not.toMatch(/<script[^>]+src=|<link|@import|url\(https?:\/\//);
   expect(escapeHtml('<>&"\'')).toBe('&lt;&gt;&amp;&quot;&#39;');expect(scriptJson(attack)).not.toContain('</script>');
- });
- it('view --no-open accepts file / stdin, ignores output in git and marks dev usage',async()=>{
-  const world=await makeWorld({logs:false}),cli=join(PKG_DIR,'src/cli/main.ts'),input=join(PKG_DIR,'test/fixtures/graph-v1/changes.json');
-  await exec(process.execPath,[cli,'view','--root',world.root,'--input',input,'--no-open','--purpose','dev'],{env:world.env});
-  const html=await readFile(join(world.root,'.kipu/view.html'),'utf8');expect(html).toContain('Goal map');expect(await readFile(join(world.root,'.kipu/.gitignore'),'utf8')).toContain('/view.html');
-  const call=exec(process.execPath,[cli,'view','--root',world.root,'--no-open','--purpose','dev'],{env:world.env});call.child.stdin?.end(await readFile(input));await call;
-  const usage=(await readFile(join(world.root,'.kipu/usage.jsonl'),'utf8')).trim().split('\n').map(l=>JSON.parse(l));expect(usage).toHaveLength(2);expect(usage.every(e=>e.tool==='view'&&e.purpose==='dev')).toBe(true);
-  const failed=exec(process.execPath,[cli,'view','--root',world.root,'--no-open','--purpose','dev'],{env:world.env});failed.child.stdin?.end('invalid json');await expect(failed).rejects.toThrow();const last=JSON.parse((await readFile(join(world.root,'.kipu/usage.jsonl'),'utf8')).trim().split('\n').at(-1)!);expect(last).toMatchObject({tool:'view',purpose:'dev',ok:false,count:0});expect(await readFile(join(world.root,'.kipu/view.html'),'utf8')).toBe(html);
  });
 });

@@ -153,6 +153,8 @@ describe("provenance rule", () => {
   it.each([
     ["the assistant's message", { client: "claude-code", session: CLAUDE_SESSION, message: "a-1" }, "not_user (assistant)"],
     ["a tool result", { client: "claude-code", session: CLAUDE_SESSION, message: "t-1" }, "not_user (other)"],
+    ["a background task notification", { client: "claude-code", session: CLAUDE_SESSION, message: "g-task", quote: "Use Redis for the cache" }, "not_user (other)"],
+    ["the compaction summary", { client: "claude-code", session: CLAUDE_SESSION, message: "c-sum" }, "not_user (other)"],
     ["a quote that is not in the message", { client: "claude-code", session: CLAUDE_SESSION, message: "u-1", quote: "Stripe로 가자" }, "quote_mismatch"],
     ["an unknown message", { client: "codex", session: CODEX_SESSION, message: "line:99" }, "not_found"],
     ["a quote nobody said", { client: "codex", quote: "아무도 안 한 말" }, "not_found"],

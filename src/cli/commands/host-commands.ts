@@ -1,8 +1,7 @@
-// Commands for the hosts around the ledger: the agent hooks, the map a panel polls, and the browser view.
+// Commands for the hosts around the ledger: the agent hooks and the map a panel polls.
 // None of them fails because there is no repository where a ledger command would.
 
-import { readFileSync } from "node:fs";
-import { CLI_NAME, ENV_CLIENT, ENV_NO_BROWSER, Ledger, NO_REPO_MESSAGE, resolveRoot } from "../../core/index.ts";
+import { resolveRoot } from "../../core/index.ts";
 import { SessionStartHook, StopHook, type AgentHook } from "../../hook/hooks.ts";
 import { UsageError, type CliArgs } from "../args.ts";
 import { CliCommand, type CliIo } from "../command.ts";
@@ -45,64 +44,5 @@ export class MapCommand extends CliCommand {
     const answer = root ? await new MapReader(root).read({ format: format as (typeof MAP_FORMATS)[number], ...(since ? { since } : {}) }) : { status: "no_project" };
     io.out(`${JSON.stringify(answer)}\n`);
     return 0;
-  }
-}
-
-export class ViewCommand extends CliCommand {
-  readonly name = "view";
-  readonly usage = [
-    "view               one window for all projects: shows this project's goal map, redraws on change",
-    "view --snapshot [--input graph.json] [--no-open] [--purpose dev] (or graph --json on stdin)",
-    `              an offline file (.${CLI_NAME}/view.html) instead; --input, stdin or --no-open imply it`,
-  ];
-  /** the CLI's own entry file: the live window server is this CLI run with `view --serve` */
-  readonly #entry: string;
-
-  constructor(entry: string) {
-    super();
-    this.#entry = entry;
-  }
-
-  async execute(args: CliArgs, io: CliIo): Promise<number> {
-    if (args.has("serve")) {
-      const { liveDir, startLiveServer, viewPort } = await import("../../live/server.ts");
-      const server = await startLiveServer({ port: viewPort(), dir: liveDir() });
-      io.out(`http://127.0.0.1:${server.port}/\n`);
-      await new Promise(() => {}); // until idle (the server closes itself) or killed
-    }
-    const root = resolveRoot(io.cwd, args.one("root"), io.env);
-    if (!root) {
-      io.err(`${NO_REPO_MESSAGE}\n`);
-      return 2;
-    }
-    const client = io.env[ENV_CLIENT] || "cli";
-    const asJson = args.has("json");
-    const { writeView, logViewUsage } = await import("../../view/command.ts");
-    const input = args.one("input");
-    const purpose = args.one("purpose");
-    if (purpose && purpose !== "dev") throw new UsageError("view --purpose accepts dev");
-    let ok = false;
-    try {
-      const text = input ? readFileSync(input, "utf8") : io.stdin();
-      // the live window: one window for every project, the goal map of one at a time (a file is a snapshot)
-      if (!input && !text.trim() && !args.has("snapshot") && !args.has("no-open")) {
-        const { defaultStartServer, openLive } = await import("../../live/open.ts");
-        const live = await openLive(root, {
-          startServer: defaultStartServer(this.#entry),
-          ...(io.env[ENV_NO_BROWSER] === "1" ? { openUrl: async () => {} } : {}),
-        });
-        ok = true;
-        const said = live.switched ? "the open window now shows this project" : "opened";
-        io.out(asJson ? `${JSON.stringify(live)}\n` : `${live.url} (${said})\n`);
-        return 0;
-      }
-      const graph = input || text.trim() ? JSON.parse(text) : await new Ledger(root).goalGraph(args.has("no-activity") ? { activity: false } : {});
-      const output = await writeView(root, graph, { open: !args.has("no-open") });
-      ok = true;
-      io.out(asJson ? `${JSON.stringify({ path: output })}\n` : `${output}\n`);
-      return 0;
-    } finally {
-      await logViewUsage(root, ok, { purpose: purpose === "dev" ? "dev" : undefined, client });
-    }
   }
 }

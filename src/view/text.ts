@@ -1,5 +1,6 @@
 // The goal map as terminal text: the same layout the browser draws (layoutGoalMap), turned from pixels into cells.
-// One node row per record, newest on top, and a connector row between two node rows only where a line turns.
+// One node row per record, newest on top, and a connector row between two node rows where a line turns or where
+// two records of one lane follow each other.
 // Each lane is two cells wide: the lane's own glyph, then a filler that carries a horizontal line to the right.
 
 import { copy as viewCopy } from './copy.ts';
@@ -97,7 +98,12 @@ export function textGraph(layout:Layout, graph:GoalGraph, copy:typeof viewCopy=v
   for(let gr=0;gr<grid.length;gr++){
     const isNode=gr%2===0,line=grid[gr]!;
     const node=isNode?nodeAt.get(gr/2):undefined;
-    if(!isNode&&line.every(c=>!c.dirs.has('l')&&!c.dirs.has('r')))continue; // a connector row with only straight lines adds nothing
+    // a connector row with only straight lines adds nothing, except between two records of one lane: without it
+    // the two nodes sit on adjacent rows with no line between them
+    if(!isNode&&line.every(c=>!c.dirs.has('l')&&!c.dirs.has('r'))){
+      const above=nodeAt.get((gr-1)/2),below=nodeAt.get((gr+1)/2),lane=above?.lane;
+      if(!(above?.glyph&&below?.glyph&&lane!=null&&below.lane===lane&&line[lane*2]?.dirs.has('u')))continue;
+    }
     const cells=line.map((c,col):MapCell=>{
       if(node?.glyph&&node.lane!==null&&col===node.lane*2)return {text:node.glyph,lane:node.lane};
       if(col%2===1)return {text:c.dirs.has('l')||c.dirs.has('r')?glyph({...c,dirs:new Set(['l','r'])}):' ',lane:c.lane};

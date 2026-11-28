@@ -21,7 +21,7 @@
     <iframe id="map" title="Goal map" sandbox="allow-scripts"></iframe>
     <script>
       // The worker answers with the map page (`kipu map --format html`); it is shown in a srcdoc frame so each redraw
-      // starts from a clean page (the map's own script and listeners), like the live window's iframe.
+      // starts from a clean page (the map's own script and listeners).
       const note = document.getElementById('note')
       const frame = document.getElementById('map')
       let known

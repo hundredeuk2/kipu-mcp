@@ -22,9 +22,3 @@ export const ENV_PREFIX = PRODUCT_NAME.toUpperCase().replace(/[^A-Z0-9]/g, "_");
 
 export const ENV_ROOT = `${ENV_PREFIX}_ROOT`;
 export const ENV_CLIENT = `${ENV_PREFIX}_CLIENT`;
-/** folder for the live view server's address and token (default: a temp folder) */
-export const ENV_LIVE_DIR = `${ENV_PREFIX}_LIVE_DIR`;
-/** port the live view server tries first */
-export const ENV_VIEW_PORT = `${ENV_PREFIX}_VIEW_PORT`;
-/** "1": `view` never opens a browser, it only prints the address (tests, remote shells) */
-export const ENV_NO_BROWSER = `${ENV_PREFIX}_NO_BROWSER`;

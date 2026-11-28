@@ -1,32 +1,18 @@
 # The goal map
 
-`kipu` below is the CLI: `npx -y --package @hundredeuk2/kipu-mcp kipu …` once published, or the `kipu` shell function from the README's Quick start when running from a checkout.
+The goal map is shown in a panel beside your agent, never in a separate window. Each panel asks the ledger the same question and only draws the answer.
 
-## Viewing it
+## Panels
 
-**One window for all projects** (like VS Code's Git Graph): `kipu view` with no input shows this project's goal map in a single local window. Run it in another project and the open window switches to that project instead of opening another tab; a **Project** picker at the top goes back to any project shown before, and **Refresh** reads the ledger again. The window redraws by itself when the shown project's records change (it checks the record files every 2 seconds and rebuilds the map only after a change). A worktree resolves to its main checkout, so sub-agents working in worktrees and branches of one project share that project's one map; another project is another map.
+**Claude Code** — a pane beside the chat (`integrations/claude-panel/mod`, a prototype mod). It opens at session start, redraws every 3 seconds from the session's project, puts what waits for you on top, folds next-action changes (`f`), and pages with `j`/`k`; `/goal-map` opens it again. It runs `kipu` from your PATH (`npm link` in a checkout, or a global install once published), else the build in kipu's own repository. Load it for a session with `claude --plugin-dir /absolute/path/to/kipu-mcp/integrations/claude-panel/mod`. A project with no records says so instead of drawing an empty pane.
 
-- A small local server serves it on `127.0.0.1` (port 47615 first, any free port if that is taken; `KIPU_VIEW_PORT` changes it). The first `view` starts it in the background; it stops itself after 30 minutes with no window open and no `view`. `view --serve` runs it in the foreground.
-- It answers only requests addressed to `127.0.0.1` or `localhost`, and adding a project needs a token kept with its address in a private folder (`KIPU_LIVE_DIR`, default a temp folder). Projects are known only while it runs; nothing is saved.
-- A browser is opened only when no window has checked in during the last 75 seconds (a background tab checks in about once a minute). `KIPU_NO_BROWSER=1` only prints the address (remote shells, tests).
-- Building the map rechecks evidence against your session logs, as `graph` does, but only after a record changed or on Refresh. A redraw resets the map's scroll and selection.
+**Orca** — a right-sidebar panel (`integrations/orca-panel`, a prototype) showing the map page below.
 
-**Beside the product** (a sidebar panel, a pane next to the chat): every such host asks the ledger one question, `kipu map [--format rows|html] [--since VERSION]`, run in the project's folder. It prints one JSON line: the map as terminal rows (`rows`, the default: the same layout and labels as the browser, as box-drawing cells) or as the map page (`html`), with the ledger's `version`; given the version it already shows, an unchanged ledger answers only `{"status":"unchanged","version":…}` after one look at the record files. Outside a repository it answers `{"status":"no_project"}`. The rows answer also lists `waiting` (what open works wait for the person, with their lane), and an open work's head row is titled with its next action instead of its purpose. It never touches the live window. Two prototype hosts use it: `integrations/orca-panel` (Orca's right sidebar, HTML) and `integrations/claude-panel` (a Claude Code pane, rows).
+**The question every panel asks:** `kipu map [--format rows|html] [--since VERSION]`, run in the project's folder. It prints one JSON line: the map as terminal rows (`rows`, the default: box-drawing cells, one row per record, with a line between records of one lane) or as the map page (`html`), with the ledger's `version`. Given the version it already shows, an unchanged ledger answers only `{"status":"unchanged","version":…}` after one look at the record files. Outside a repository it answers `{"status":"no_project"}`. The rows answer also lists `waiting` (what open works wait for the person, with their lane), and an open work's head row is titled with its next action instead of its purpose. A worktree reads its main checkout's record, so agents in worktrees and branches of one project share one map.
 
-The rest of this page up to *The model* is the offline file: `view --snapshot` (or `--input`, JSON on stdin, `--no-open`) writes `.kipu/view.html` as before.
+## Reading the map
 
-The viewer takes **graph contract v1 JSON**, including the optional v1.1 coverage and activity fields. With no input, it calls the ledger goalGraph() producer, which rechecks recorded evidence against local session logs; supplied JSON is rendered without querying logs. It does not infer missing parent links. It writes an offline snapshot to `.kipu/view.html`, adds that output and usage metadata to the ledger directory's `.gitignore`, and opens the default browser. Use `--no-open` to write only.
-
-```sh
-kipu view --input graph.json --no-open
-# Generate directly, or pipe a graph snapshot:
-kipu view --no-open --purpose dev
-kipu graph --json | kipu view
-# Development / tests are marked separately in usage.jsonl (the fixture is in a source checkout only):
-kipu view --input "$KIPU/test/fixtures/graph-v1/changes.json" --no-open --purpose dev
-```
-
-Without `--input`, `view` accepts JSON on stdin, or generates the current repository graph when stdin is empty. Use `view --no-open --purpose dev` directly; `--no-activity` skips git activity for direct generation. All record text remains unchanged and is escaped; the HTML has no CDN, font downloads or network calls. Light/dark themes follow the device or the Theme selector. A snapshot does not update when reopened: generate it again for newer records.
+The rows and the map page share one layout (`src/view/layout.ts`). The page (Orca sidebar) adds what a web view can: the dotted curve from a superseded decision to its replacement, hover and details, the **Information** panel. The terminal rows draw the lanes, branches, merges and records, not those. The page takes **graph contract v1 JSON** (below), including the optional v1.1 coverage and activity fields; it does not infer missing parent links. All record text is escaped; the page has no CDN, font downloads or network calls. Light/dark themes follow the device or the Theme selector.
 
 The map reads like a git graph (VS Code's Git Graph): newest record on top, one compact row per record with its text in a column on the right, one coloured lane per goal. A work branches off its goal's lane one row before its first record (from its current goal, dotted while that link was not yet recorded); a finished work merges back into its goal one row after it ends, a dropped one stops, and a replacement continues the goal's lane from the record where the goal changed. A lane is reused once its branch has ended. The work's ID/title label sits on its latest row. A small **Information** button opens the rest. Hover or keyboard-focus a node for its title, kind, readable date and attribution (Owner with evidence status, AI, or recording client); select it to read the full supplied record. Details include choice, reason, alternatives, provenance, the stored quote and session/message IDs. Missing fields, including empty alternatives, are grouped in a closed **Not recorded** section at the end. The original session log is not embedded; quotes remain capped by the producer at 200 characters. Close details or press Escape to return to the graph. On narrow screens details occupy at most 48% of the height.
 
@@ -34,17 +20,17 @@ The graph shows newest records at the top and older records below. Each work is 
 
 Only the current top-level goal path uses a thick trunk; child paths are thinner. Active endpoints are filled circles, completed endpoints squares, and dropped endpoints crosses. Superseded decisions are faded and crossed out, with a purple dotted curve beside the trunk leading to their replacement. Their tooltip names the replacement. If a work transition has no recorded time, only its connector is dotted; the new goal retains its main path.
 
-Name tooltips start with the producer's current parent chain; an unrecorded connection is shown as `(연결 미기록)`. This is a desktop tool: at 390px, wide graphs require horizontal scrolling using the More cue, an accepted limitation.
+Name tooltips start with the producer's current parent chain; an unrecorded connection is shown as `(연결 미기록)`. In a narrow panel, wide graphs scroll horizontally using the More cue.
 
 **Information** keeps the current work cards, activity, coverage, theme, filters, branch list and source metadata available without putting them on the initial canvas. Human attribution is distinct from verification of quoted log evidence. Dates and omissions remain explicit in this panel; activity is an author-date proxy, not a missing-decision rate.
 
 A dropped work with a replacement branches at its matching replaced_by_changed event. The replacement continues on the thick left trunk of that goal chain; the old goal ends on a faded side branch. Chains continue through A→B→C, including child goals. Earlier records of an already existing replacement remain visible as a dotted incoming branch. When the transition event is absent, the viewer does not invent a date: it connects after the old goal's last available record with a dotted line and explains this in the summary and Information.
 
-Days with commits but no ledger events appear as dashed trunk sections only when ledger_started_at is known and the day is not before it. No pre-ledger gaps are drawn. Dashed node borders indicate late parent links or stale active/blocked records; summaries explain the mark. Unknown event kinds are omitted. Unsafe activity error text is reduced to one of five fixed categories. The offline HTML uses no external assets and record strings are inserted literally, never as markup.
+Days with commits but no ledger events appear as dashed trunk sections only when ledger_started_at is known and the day is not before it. No pre-ledger gaps are drawn. Dashed node borders indicate late parent links or stale active/blocked records; summaries explain the mark. Unknown event kinds are omitted. Unsafe activity error text is reduced to one of five fixed categories. Record strings are inserted literally, never as markup.
 
 ## The model (`graph --json`)
 
-Where the work was heading, how far it got, and what changed and why. The ledger is the material; `graph --json` turns it into one read-only model that any screen can draw (the HTML view, later a VS Code panel or a terminal graph).
+Where the work was heading, how far it got, and what changed and why. The ledger is the material; `graph --json` turns it into one read-only model that any panel can draw (the map page, the terminal rows).
 
 **Goal links** on a work item, both optional:
 - `parent`: the work id of the goal it serves (`work set --parent ID`). A work without one is top-level, which is how records written before this field read.

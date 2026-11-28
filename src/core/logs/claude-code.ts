@@ -6,7 +6,8 @@ import { basename, join } from "node:path";
 import { pathForms, type ProjectScope } from "../scope.ts";
 import { SessionLogSource, type ListOptions, type LogMessage, type Lookup, type Skipped } from "./session-log.ts";
 
-const GENERATED = /^\s*<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|system-reminder|bash-input|bash-stdout|bash-stderr)>|^Caveat: /;
+// user-role lines the client writes itself: command echoes, reminders, background task results, peer agents, hook feedback
+const GENERATED = /^\s*<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|local-command-caveat|system-reminder|bash-input|bash-stdout|bash-stderr|task-notification|teammate-message)[\s>]|^Caveat: |^Stop hook feedback:|^\[Request interrupted by user/;
 /** line types Claude Code writes besides messages; a file of only these is a normal session without messages */
 const META_TYPES = new Set(["summary", "system", "file-history-snapshot", "queue-operation", "attachment"]);
 
@@ -110,7 +111,7 @@ export class ClaudeCodeLogs extends SessionLogSource {
       return { client: this.client, session, message: id, role: "assistant", at, text: this.blocksText(message.content, ["text"]).text, cwd: "" };
     }
     const { text, other } = this.blocksText(message.content, ["text"]);
-    const human = this.str(message.role) === "user" && obj.isMeta !== true && obj.isSidechain !== true && !other && text.trim() !== "" && !GENERATED.test(text);
+    const human = this.str(message.role) === "user" && obj.isMeta !== true && obj.isSidechain !== true && obj.isCompactSummary !== true && obj.isVisibleInTranscriptOnly !== true && !other && text.trim() !== "" && !GENERATED.test(text);
     return { client: this.client, session, message: id, role: human ? "user" : "other", at, text, cwd: "" };
   }
 

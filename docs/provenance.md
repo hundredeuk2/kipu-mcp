@@ -5,7 +5,7 @@
 When writing:
 - `decided_by: agent` — always accepted. Evidence is optional.
 - `decided_by: user` — needs at least one evidence item that checks out:
-  - a Claude Code or Codex log message **from a session of this project** (see below), found by `session` + `message` ids (from `find_evidence`) or by a `quote` of it, whose role is **user** (not the assistant, a tool result or injected context), and whose text contains the quote if one was given; or
+  - a Claude Code or Codex log message **from a session of this project** (see below), found by `session` + `message` ids (from `find_evidence`) or by a `quote` of it, whose role is **user** (not the assistant, a tool result, injected context, or a line the client writes in the user's role: a compaction summary, a background task notification, a peer agent's message, hook feedback), and whose text contains the quote if one was given; or
   - `manual` evidence (`--manual-quote`) entered through the CLI. Over MCP, manual evidence is not accepted: the server cannot tell that a person confirmed it. (An agent that runs the CLI through a shell can still use it; that is outside what the tool can tell apart.)
 - Anything else is **refused** with `provenance_unverified` and the reason per evidence item (`not_user`, `quote_mismatch`, `not_found`, `other_project`, `not_human_session`, `unavailable: …`, `manual_needs_cli`). `not_human_session`: the message is from a session outside `human_session_paths` (see [Settings](#settings-which-sessions-count)). Refusing (rather than saving as "unverified user") keeps the record from claiming the user decided something they did not.
 

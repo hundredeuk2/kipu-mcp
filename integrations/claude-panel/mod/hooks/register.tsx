@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { MapCell, MapRow, MapView, MapWaiting } from '../types'
 
 // The goal map of the session's project, beside the chat. The map itself comes from the ledger's own
-// `kipu map` command (rows format): the same layout and labels the browser draws, as rows of cells. It is
+// `kipu map` command (rows format): the same layout and labels the map page draws, as rows of cells. It is
 // asked again every few seconds with the last version, so an unchanged ledger costs one directory walk.
 
 const PANE = 'ledger-map'
@@ -27,6 +27,22 @@ type MapAnswer =
   | { status: 'ok'; version: string; root: string; rows: MapRow[]; waiting?: MapWaiting[] }
 
 const laneColor = (lane: number | null) => (lane === null ? undefined : PALETTE[lane % PALETTE.length])
+
+/** A connector row that only carries straight down lines (no turn): it adds nothing next to another one. */
+const isStraight = (row: MapRow) => row.kind === 'link' && row.cells.every(c => c.text === ' ' || c.text === '│' || c.text === '┆')
+
+/** The rows to draw: folded next-action changes leave out their row, and the straight connector it leaves twice. */
+export function visibleRows(rows: MapRow[], isFolded: boolean): MapRow[] {
+  const out: MapRow[] = []
+  for (const row of rows) {
+    if (isFolded && row.node?.kind === 'next_changed') continue
+    const last = out[out.length - 1]
+    if (isStraight(row) && last && isStraight(last)) continue
+    if (row.kind === 'link' && last && isStraight(last)) out.pop() // a turn row already carries the lines down
+    out.push(row)
+  }
+  return out
+}
 
 /** Consecutive cells of one colour as one run, so a row is a handful of texts, not one per cell. */
 function runs(cells: MapCell[]) {
@@ -135,12 +151,12 @@ export const register: Register = on => {
 
     const isFolded = await read($, folded)
     // Folded: next-action changes stay in the work's own line; the map keeps creation, decisions, state and links.
-    const rows = map.rows.filter(r => !(isFolded && r.node?.kind === 'next_changed'))
+    const rows = visibleRows(map.rows, isFolded)
     // what the person has to answer stays on top, whatever page of the map is shown
     const room = Math.max(3, (e.viewport?.rows ?? 30) - 3 - (map.waiting.length ? map.waiting.length + 1 : 0))
     const start = Math.min(await read($, offset), Math.max(0, rows.length - room))
     const shown = rows.slice(start, start + room)
-    const hidden = map.rows.length - rows.length
+    const hidden = isFolded ? map.rows.filter(r => r.node?.kind === 'next_changed').length : 0
 
     return (
       <Box flexDirection="column">
@@ -163,6 +179,9 @@ export const register: Register = on => {
               </Box>
             ))}
           </Box>
+        )}
+        {map.rows.length === 0 && (
+          <Text dimColor>No kipu records in this project yet. They appear here once an agent calls set_work_context (or you run `kipu work set`).</Text>
         )}
         {shown.map((row, i) => (
           <Box key={`r${start + i}`}>

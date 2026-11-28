@@ -5,3 +5,6 @@ dist/
 .kipu/
 .claude/settings.local.json
 .DS_Store
+# written by Claude Code when it loads the pane mod
+integrations/claude-panel/mod/tsconfig.json
+integrations/claude-panel/mod/.claude-plugin/types/

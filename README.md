@@ -4,9 +4,9 @@
 
 A local work-context ledger for AI coding agents: what you are working on, which decisions are current, and why plans changed.
 
-![The kipu goal map: goals as lanes, decisions as knots, a superseded decision linked to what replaced it](https://raw.githubusercontent.com/hundredeuk2/kipu-mcp/main/assets/goal-map.png)
+![The kipu goal map pane: goals as lanes, decisions as knots, what waits for you on top](https://raw.githubusercontent.com/hundredeuk2/kipu-mcp/main/assets/goal-map.png)
 
-*The goal map of a demo repository.*
+*A demo repository's goal map, as the pane beside Claude Code draws it.*
 
 Working with an agent, you accept suggestions fast. A few hours later it is hard to say what you actually decided, which choices were the agent's, and where to go back to. kipu keeps that lineage in your repository and shows it beside your work: where you are, how you got there, and which point to return to.
 
@@ -22,7 +22,7 @@ The next session reads it back through `resume_context`, or the session-start ho
 
 - Session logs are read, never copied: a cited quote is at most 200 characters, with secrets masked.
 - Plain Markdown in `<repo>/.kipu/`. No database, no hosted service; commit it to share with your team or ignore it.
-- One stdio MCP server for Claude Code, Codex and Claude Desktop, a CLI with the same operations, session-start and Stop hooks, and the map in a browser window or a pane beside your agent.
+- One stdio MCP server for Claude Code, Codex and Claude Desktop, a CLI with the same operations, session-start and Stop hooks, and the map in a pane beside your agent.
 - Node 20 or newer. Two runtime dependencies: `@modelcontextprotocol/server`, `zod`.
 
 > Status: early. Not on npm yet; build it from this repository.
@@ -103,7 +103,15 @@ An agent does the same through MCP:
 
 ## See the map
 
-`kipu view` opens this project's goal map in one local window that follows you between projects and redraws when the records change. Newest record on top, one lane per goal, superseded decisions faded and linked to their replacement, and what waits for you shown first. Hosts beside your agent (a Claude Code pane, an Orca sidebar) read the same map with `kipu map`. Details: [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md).
+The goal map lives in a pane beside the chat: newest record on top, one lane per goal, finished work merged back into its goal, and what waits for you on top. It redraws as the records change.
+
+```sh
+cd "$KIPU" && npm link        # puts the kipu command on your PATH for the pane
+cd /path/to/your/project
+claude --plugin-dir "$KIPU/integrations/claude-panel/mod"
+```
+
+The pane is a prototype loaded per session; an Orca sidebar panel reads the same map. Details: [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md).
 
 ## Tools (MCP) and commands (CLI)
 
@@ -117,7 +125,7 @@ An agent does the same through MCP:
 | `find_evidence` | `evidence pick` | your recent messages from this repository's Claude Code / Codex logs (short, masked) to cite |
 | — | `evidence check` | look one message up by session and message id |
 | — | `graph [--json]` | the goal map as a tree, or as the graph model |
-| — | `view`, `map` | the map in a window, or for a host beside your agent |
+| — | `map` | the map for a panel beside your agent, as one JSON line |
 | — | `doctor [--fix]` | malformed files, half-finished supersedes, broken seals, stale locks, unusable settings |
 | — | `stats` | how often each tool and hook ran (`.kipu/usage.jsonl`, no content) |
 | — | `hook session-start`, `hook stop` | the [hooks](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/hooks.md) |
@@ -139,7 +147,7 @@ Add this to your project's instructions (also in `examples/AGENTS-snippet.md`):
 
 - [Hooks and the plugin](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/hooks.md) — the session-start summary, the Stop check on `Kipu-Work:` commits, Codex hooks
 - [Who decided](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/provenance.md) — the provenance rule, which session logs are read, `human_session_paths` for multi-agent setups
-- [The goal map](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md) — the window, panels, and the graph model (`graph --json`)
+- [The goal map](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md) — the panels, how to read the map, and the graph model (`graph --json`)
 - [Storage](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/storage.md) — the files, retries, several clients at once
 - [Architecture](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/architecture.md) and [Contributing](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/contributing.md)
 

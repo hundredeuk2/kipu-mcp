@@ -3,8 +3,7 @@
 //
 // It asks the ledger the one question every host asks: `kipu map --format html --since <version>`,
 // run in the focused Orca workspace's folder (so a worktree reads its main checkout's ledger, as the CLI
-// does). An unchanged ledger answers only its version, so polling is cheap. No live server is involved:
-// the browser window of `kipu view` is never switched by the panel.
+// does). An unchanged ledger answers only its version, so polling is cheap.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
