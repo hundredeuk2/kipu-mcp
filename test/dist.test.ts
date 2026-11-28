@@ -2,7 +2,7 @@
 // and an npm tarball that installs outside the workspace.
 
 import { execFile } from "node:child_process";
-import { cp, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
@@ -64,5 +64,7 @@ describe("published build", () => {
     expect(paths.filter((p) => p.startsWith("src/") || p.startsWith("test/") || p.endsWith(".ts") && !p.endsWith(".d.ts"))).toEqual([]);
     const manifest = await readFile(join(PKG_DIR, "package.json"), "utf8");
     expect(manifest).not.toMatch(/workspace:/);
+    // the build clears dist/ first; the bins must come back executable (npm link and the pane run them directly)
+    for (const bin of ["dist/cli/main.js", "dist/mcp/main.js"]) expect((await stat(join(PKG_DIR, bin))).mode & 0o111, bin).not.toBe(0);
   });
 });
