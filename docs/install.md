@@ -10,7 +10,7 @@ npm install && npm run build
 export KIPU="$PWD"
 ```
 
-Once published (package `@hundredeuk2/kipu-mcp`, bins `kipu` and `kipu-mcp`), `node $KIPU/dist/mcp/main.js` becomes `npx -y @hundredeuk2/kipu-mcp`, and `node $KIPU/dist/cli/main.js …` becomes `npx -y --package @hundredeuk2/kipu-mcp kipu …`.
+Once published (package `@hundredeuk2/kipu-mcp`, bins `kipu` and `kipu-mcp`), `node "$KIPU/dist/mcp/main.js"` becomes `npx -y @hundredeuk2/kipu-mcp`, and `node $KIPU/dist/cli/main.js …` becomes `npx -y --package @hundredeuk2/kipu-mcp kipu …`.
 
 ## Claude Code, as a plugin
 
@@ -18,13 +18,14 @@ The MCP server and both hooks together ([hooks.md](hooks.md)):
 
 ```sh
 claude plugin marketplace add "$KIPU"
-# in your project: this project only, or --scope user for every project
+cd /path/to/your/project
+# this project only, or --scope user for every project
 claude plugin install kipu@kipu-local --scope local
 ```
 
 ## Claude Code, the MCP server only
 
- `claude mcp add --transport stdio --scope local kipu -- node $KIPU/dist/mcp/main.js`. To share it through the repository's `.mcp.json` instead, use `claude mcp add --transport stdio --scope project kipu -- node $KIPU/dist/mcp/main.js`; Claude Code then asks each person once to accept the prompt for `kipu` (or approve it in `/mcp`).
+`claude mcp add --transport stdio --scope local kipu -- node "$KIPU/dist/mcp/main.js"`. To share it through the repository's `.mcp.json` instead, use `claude mcp add --transport stdio --scope project kipu -- node "$KIPU/dist/mcp/main.js"`; Claude Code then asks each person once to accept the prompt for `kipu` (or approve it in `/mcp`).
 
 ## Codex
 
@@ -37,7 +38,7 @@ args = ["/absolute/path/to/kipu-mcp/dist/mcp/main.js"]
 default_tools_approval_mode = "approve"   # let kipu's writes through without asking (needed for codex exec)
 ```
 
-One entry serves every repository: Codex starts the server in the session's folder. `codex mcp add kipu -- node $KIPU/dist/mcp/main.js` writes the first three lines; add the approval line yourself if you use `codex exec`, where a write cannot be approved. Codex hooks are set up separately ([hooks.md](hooks.md)).
+One entry serves every repository: Codex starts the server in the session's folder. `codex mcp add kipu -- node "$KIPU/dist/mcp/main.js"` writes the first three lines; add the approval line yourself if you use `codex exec`, where a write cannot be approved. Codex hooks are set up separately ([hooks.md](hooks.md)).
 
 ## Claude Desktop
 

@@ -12,7 +12,7 @@ AI를 다루다 보면 추천과 결과를 빨리빨리 받아들이느라, 내�
 
 - **지금 어디인지** — 목표, 다음 할 일, 내가 정해 줘야 하는 일.
 - **무엇이 왜 바뀌었는지** — 교체된 결정도 지워지지 않고, 무엇으로 왜 바뀌었는지와 함께 남습니다.
-- **"사용자가 원했다"를 지어내지 못하게** — `decided_by: user`는 이 프로젝트 세션 로그에 내가 실제로 쓴 메시지가 있어야 기록되고, 그렇지 않으면 에이전트의 결정으로 남습니다.
+- **"사용자가 원했다"에는 근거가 필요합니다** — MCP에서 `decided_by: user`로 기록하려면 이 프로젝트 세션 로그에 내가 실제로 쓴 메시지가 있어야 하고, 없으면 기록을 거부합니다.
 
 ## Claude Code에서 써 보기
 
@@ -25,7 +25,7 @@ cd /path/to/your/project
 claude mcp add --transport stdio --scope local kipu -- node "$KIPU/dist/mcp/main.js"
 ```
 
-Codex, Claude Desktop, 팀과 함께 쓰기, Claude Code plugin(세션 시작 요약과 멈추기 전 점검이 함께 설치됨): [docs/install.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md) (영어).
+Codex, Claude Desktop, 팀과 함께 쓰기, Claude Code 플러그인(세션 시작 요약과 응답을 마치기 전 점검이 함께 설치됨): [docs/install.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md) (영어).
 
 ## 에이전트에게 알려 주기
 
@@ -57,7 +57,11 @@ Codex, Claude Desktop, 팀과 함께 쓰기, Claude Code plugin(세션 시작 �
 
 ## 무엇을 어디에 남기나
 
-`<repo>/.kipu/`의 Markdown 파일입니다. 커밋해서 팀과 나누거나 무시해서 혼자 쓸 수 있습니다. 데이터베이스도 외부 서비스도 없고, 실행에 필요한 의존성은 두 개입니다. 세션 로그는 내 컴퓨터에서 읽기만 하고, 인용한 메시지의 짧은 일부만 비밀값을 가린 채 저장합니다. "누가 정했는지"를 어떻게 확인하는지와 그 한계: [docs/provenance.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/provenance.md) (영어).
+`<repo>/.kipu/`의 Markdown 파일입니다. 커밋해 팀과 공유하거나, `.gitignore`에 넣어 내 컴퓨터에만 둘 수 있습니다. 데이터베이스도 외부 서비스도 없고, 실행에 필요한 의존성은 두 개입니다. 세션 로그는 내 컴퓨터에서 읽기만 하고, 인용한 메시지의 짧은 일부만, 알려진 비밀값 패턴을 가려 저장합니다. "누가 정했는지"를 어떻게 확인하는지와 그 한계: [docs/provenance.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/provenance.md) (영어).
+
+## 문서 (영어)
+
+[설치](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md) · [CLI](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md) · [훅과 플러그인](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/hooks.md) · [누가 정했나](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/provenance.md) · [목표 지도](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md) · [저장](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/storage.md) · [설계](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/architecture.md) · [기여](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/contributing.md)
 
 이름은 매듭으로 기록을 남긴 잉카의 *키푸(khipu)*에서 왔습니다. 작업 하나가 끈 하나, 결정 하나가 매듭 하나입니다.
 

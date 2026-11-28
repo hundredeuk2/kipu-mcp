@@ -12,7 +12,7 @@ You accept AI suggestions fast. Hours later you can't say what you decided, why 
 
 - **Where you are** — goals, next actions, and what waits for you to decide.
 - **What changed and why** — replaced decisions stay, linked to what replaced them and the reason.
-- **No made-up "you asked for it"** — `decided_by: user` needs your own message in this project's session log behind it; anything else is recorded as the agent's.
+- **"You asked for it" needs proof** — over MCP, `decided_by: user` is refused unless your own message in this project's session log backs it.
 
 ## Try it with Claude Code
 
@@ -57,7 +57,7 @@ The same operations as a CLI, and the map for a pane beside your agent: [docs/cl
 
 ## What it keeps, and where
 
-Markdown files in `<repo>/.kipu/`: commit them to share with your team, or ignore them. No database, no hosted service, two runtime dependencies. Session logs are read on your machine; only a short quote of a message you cite is stored, with secrets masked. How "who decided" is checked, and its limits: [docs/provenance.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/provenance.md).
+Markdown files in `<repo>/.kipu/`: commit them to share with your team, or ignore them. No database, no hosted service, two runtime dependencies. Session logs are read on your machine; only a short quote of a message you cite is stored, with recognized secret patterns masked. How "who decided" is checked, and its limits: [docs/provenance.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/provenance.md).
 
 ## Documentation
 

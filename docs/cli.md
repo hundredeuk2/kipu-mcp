@@ -44,5 +44,5 @@ An agent does the same through MCP:
 | — | `map` | the map for a panel beside your agent, as one JSON line |
 | — | `doctor [--fix]` | malformed files, half-finished supersedes, broken seals, stale locks, unusable settings |
 | — | `stats` | how often each tool and hook ran (`.kipu/usage.jsonl`, no content) |
-| — | `hook session-start`, `hook stop` | the [hooks](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/hooks.md) |
+| — | `hook session-start`, `hook stop` | the [hooks](hooks.md) |
 
