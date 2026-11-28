@@ -250,4 +250,26 @@ describe("init", () => {
     const w = await world();
     await expect(w.run(["--root", join(w.base, "nowhere")])).rejects.toMatchObject({ code: 2, stderr: expect.stringContaining("does not exist") });
   });
+
+  it("keeps the personal settings file out of git through info/exclude, once; a tracked one is only reported", async () => {
+    const w = await world();
+    const git = (args: string[]) => exec("git", ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: w.root, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+    await rm(join(w.root, ".git"), { recursive: true });
+    await git(["init", "-q"]);
+    const out = (await w.run([])).stdout;
+    expect(out).toMatch(/kept out of git/);
+    expect(await w.read(".git/info/exclude")).toContain("/.claude/settings.local.json\n");
+    expect((await git(["status", "--porcelain", "--untracked-files=all"])).stdout).not.toContain("settings.local.json");
+    expect((await w.run([])).stdout).toMatch(/already ignored/);
+    expect((await w.read(".git/info/exclude")).match(/settings\.local\.json/g)).toHaveLength(1);
+    // tracked already: reported, not changed
+    const t = await world();
+    const tgit = (args: string[]) => exec("git", ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: t.root, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+    await rm(join(t.root, ".git"), { recursive: true });
+    await tgit(["init", "-q"]);
+    await t.write(".claude/settings.local.json", "{}");
+    await tgit(["add", "-A"]);
+    expect((await t.run([])).stdout).toMatch(/tracked by git already/);
+    expect(await t.read(".git/info/exclude").catch(() => "")).not.toContain("settings.local.json");
+  });
 });
