@@ -47,7 +47,7 @@ Codex, Claude Desktop, 팀과 함께 쓰기, Claude Code 플러그인(세션 시
 | `record_decision` | 결정과 이유, 다른 선택지, 관련 파일, 누가 정했는지 |
 | `supersede_decision` | 결정 교체. 이전 결정은 바뀐 이유와 함께 남습니다 |
 | `resume_context` | 다음 세션을 위한 지금 상태 |
-| `search_records` | 단어, 경로, 작업으로 결정 찾기 |
+| `search_records` | 단어, 경로, 작업으로 결정 찾기. id를 주면 그 기록 전체(이유, 다른 선택지, 근거, 교체 계보) |
 | `find_evidence` | 내가 정했다고 인용할 내 최근 메시지 |
 
 같은 일을 하는 CLI와 패널용 지도: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md) (영어).

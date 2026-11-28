@@ -1,6 +1,6 @@
 // Commands on the ledger's records: the five MCP operations, the goal map, evidence, stats and doctor.
 
-import { renderGoalTree, renderResume, summarizeUsage, type Ledger } from "../../core/index.ts";
+import { LedgerError, renderGoalTree, renderResume, summarizeUsage, type Ledger, type RecordDetailResult } from "../../core/index.ts";
 import { CliArgs, UsageError } from "../args.ts";
 import { LedgerCommand, type CommandResult } from "../command.ts";
 
@@ -94,6 +94,51 @@ export class SearchCommand extends LedgerCommand {
       ? r.items.map((i) => (i.kind === "decision" ? `${i.id} ${i.status}${i.superseded_by ? `→${i.superseded_by}` : ""} [${i.provenance}] (${i.work}) ${i.choice}` : `${i.id} work ${i.status}: ${i.purpose}`)).join("\n")
       : "no records";
     return { tool: this.tool, count: r.items.length, json: r, text: r.warnings ? `${text}\n(skipped ${r.skipped_files} malformed file(s): ${r.warnings.join("; ")})` : text };
+  }
+}
+
+export class ShowCommand extends LedgerCommand {
+  readonly name = "show";
+  override readonly tool = "search_records";
+  readonly usage = ["show ID [--kind work|decision] [--json]", "              one decision or work in full: reason, alternatives, evidence, replacements; or state and history"];
+
+  protected async run(ledger: Ledger, args: CliArgs): Promise<CommandResult> {
+    const id = args.positionals[1];
+    if (!id) throw new UsageError("show needs a decision or work id");
+    const kind = args.one("kind");
+    if (kind !== undefined && kind !== "work" && kind !== "decision") throw new UsageError("show --kind accepts work or decision");
+    const r = await ledger.show(id, kind);
+    if (!r) throw new LedgerError((kind ?? (id.startsWith("d-") ? "decision" : "work")) === "decision" ? "unknown_decision" : "unknown_work", `no decision or work ${id}`);
+    return { tool: this.tool, count: 1, json: r, text: ShowCommand.render(r) };
+  }
+
+  static render(r: RecordDetailResult): string {
+    const lines: string[] = [];
+    const add = (label: string, value: string) => value && lines.push(`${label.padEnd(13)}${value}`);
+    if (r.kind === "decision") {
+      lines.push(`${r.id} · decision ${r.status} · ${r.work}`);
+      add("choice", r.choice);
+      add("reason", r.reason);
+      add("changed for", r.change_reason);
+      add("alternatives", r.alternatives.join(" · "));
+      add("files", r.refs.join(" · "));
+      add("decided by", `${r.provenance} (${r.client}, ${r.created_at})`);
+      for (const e of r.evidence) add("evidence", `${e.client}${e.session ? ` ${e.session}` : ""}${e.message ? ` / ${e.message}` : ""}${e.quote ? ` — "${e.quote}"` : ""}`);
+      if (r.chain.length > 1) add("chain", `${r.chain_omitted.before ? `(${r.chain_omitted.before} older)  →  ` : ""}${r.chain.map((c) => `${c.id === r.id ? "▸ " : ""}${c.choice} (${c.id}, ${c.status})`).join("  →  ")}${r.chain_omitted.after ? `  →  (${r.chain_omitted.after} newer)` : ""}`);
+    } else {
+      lines.push(`${r.id} · work ${r.status}`);
+      add("purpose", r.purpose);
+      add("next", r.next_action);
+      add("waiting", r.waiting_on_user);
+      add("goal", r.parent);
+      add("replaced by", r.replaced_by);
+      add("since", `${r.created_at} · updated ${r.updated_at}`);
+      for (const d of r.decisions) add("decision", `${d.id} [${d.provenance}] ${d.choice}`);
+      if (r.decisions_omitted) lines.push(`(${r.decisions_omitted} older decision(s) in force not shown)`);
+      if (r.history_omitted) lines.push(`(${r.history_omitted} older change(s) not shown)`);
+      for (const h of r.history) add(h.at.slice(5, 16).replace("T", " "), `${h.field}: ${h.from || "∅"} → ${h.to || "∅"}${h.reason ? ` — ${h.reason}` : ""}`);
+    }
+    return lines.join("\n");
   }
 }
 

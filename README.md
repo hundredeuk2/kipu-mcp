@@ -47,7 +47,7 @@ The next session starts from what was recorded: `resume_context` returns the wor
 | `record_decision` | a choice with its reason, alternatives, files, and who decided |
 | `supersede_decision` | replace a decision; the old one stays, linked, with why it changed |
 | `resume_context` | where things stand, for the next session |
-| `search_records` | find decisions by words, path or work |
+| `search_records` | find decisions by words, path or work — or open one in full by id: reason, alternatives, evidence, what replaced what |
 | `find_evidence` | your own recent messages, to cite when you made the call |
 
 The same operations as a CLI, and the map for a pane beside your agent: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md).

@@ -1,7 +1,7 @@
 // The ledger's MCP tools. A new tool is a new LedgerTool subclass added to ledgerTools(); the server needs no change.
 
 import { z } from "zod";
-import { LOG_CLIENTS, WORK_STATUSES, type Ledger } from "../core/index.ts";
+import { LedgerError, LOG_CLIENTS, WORK_STATUSES, type Ledger } from "../core/index.ts";
 import { LedgerTool, type AnyLedgerTool, type ToolOutcome } from "./tool.ts";
 
 const evidenceSchema = z
@@ -79,6 +79,8 @@ export class SupersedeDecisionTool extends LedgerTool<typeof supersedeShape> {
 }
 
 const searchShape = {
+  id: z.string().max(64).optional().describe("open one decision or work in full by its id; not combined with the search fields"),
+  kind: z.enum(["work", "decision"]).optional().describe("only works or only decisions; with id, which one when a work and a decision share it"),
   query: z.string().max(200).optional(),
   path: z.string().max(300).optional(),
   work_id: z.string().max(64).optional(),
@@ -88,12 +90,20 @@ const searchShape = {
 
 export class SearchRecordsTool extends LedgerTool<typeof searchShape> {
   readonly name = "search_records";
-  readonly description = "Search work items and decisions by words, file path or work id. Current records only unless include_history.";
+  readonly description =
+    "Search work items and decisions by words, file path or work id; current records only unless include_history. Give id (a decision or work id from a result, the map or resume) to get that one record in full: a decision's reason, alternatives, files, who decided with the evidence quote, and its chain of replacements; a work's state and history.";
   readonly shape = searchShape;
   readonly readOnly = true;
 
   async run(ledger: Ledger, args: z.infer<z.ZodObject<typeof searchShape>>): Promise<ToolOutcome> {
-    const data = await ledger.search(args);
+    if (args.id !== undefined) {
+      const mixed = (["query", "path", "work_id", "include_history", "limit"] as const).filter((k) => args[k] !== undefined);
+      if (mixed.length) LedgerError.invalid(`id opens one record; leave out ${mixed.join(", ")} (or search without id)`);
+      const record = await ledger.show(args.id, args.kind);
+      return { data: record ? { found: true, record } : { found: false, message: `no decision or work ${args.id}` }, count: record ? 1 : 0 };
+    }
+    const { id: _id, ...search } = args;
+    const data = await ledger.search(search);
     return { data, count: data.items.length };
   }
 }

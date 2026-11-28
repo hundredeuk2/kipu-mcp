@@ -15,6 +15,7 @@ import { Doctor } from "./services/doctor.ts";
 import { EvidenceFinder } from "./services/evidence-finder.ts";
 import { GitCommits, GoalGraphBuilder, LogCompactions, type CommitSource, type CompactionSource, type GoalGraphOptions } from "./services/goal-graph-builder.ts";
 import { ResumeService } from "./services/resume-service.ts";
+import { RecordDetail, type RecordDetailResult, type RecordKind } from "./services/record-detail.ts";
 import { SearchService, type SearchInput } from "./services/search-service.ts";
 import { GitWorkCommits, SessionReview, type SessionReviewInput, type WorkCommitSource } from "./services/session-review.ts";
 import { WorkService, type SetWorkInput } from "./services/work-service.ts";
@@ -61,6 +62,7 @@ export class Ledger {
   readonly #works: WorkService;
   readonly #decisions: DecisionService;
   readonly #search: SearchService;
+  readonly #detail: RecordDetail;
   readonly #resume: ResumeService;
   readonly #doctor: Doctor;
   readonly #graph: GoalGraphBuilder;
@@ -83,6 +85,7 @@ export class Ledger {
     this.#works = new WorkService(store, fields, freshness, clock);
     this.#decisions = new DecisionService(store, fields, new EvidenceResolver(logs, scopes, clock), clock);
     this.#search = new SearchService(store, provenance);
+    this.#detail = new RecordDetail(store, provenance);
     this.#resume = new ResumeService(store, provenance, freshness, clock);
     this.#doctor = new Doctor(store, freshness, scopes);
     this.#graph = new GoalGraphBuilder(store, provenance, freshness, clock, parts.commits ?? new GitCommits(root), parts.compactions ?? new LogCompactions(logs, scopes));
@@ -123,6 +126,11 @@ export class Ledger {
 
   search(input: SearchInput) {
     return this.#search.search(input);
+  }
+
+  /** One decision or work in full (reason, alternatives, evidence, replacement chain; or state and history), or null. */
+  show(id: string, kind?: RecordKind): Promise<RecordDetailResult | null> {
+    return this.#detail.show(id, kind);
   }
 
   resume(input: { work_id?: string }) {

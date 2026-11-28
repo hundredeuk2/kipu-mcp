@@ -3,7 +3,7 @@
 // the agent hooks.
 
 import { Cli } from "./cli.ts";
-import { DecideCommand, DoctorCommand, EvidenceCommand, GraphCommand, ResumeCommand, SearchCommand, StatsCommand, SupersedeCommand, WorkSetCommand } from "./commands/ledger-commands.ts";
+import { DecideCommand, DoctorCommand, EvidenceCommand, GraphCommand, ResumeCommand, SearchCommand, ShowCommand, StatsCommand, SupersedeCommand, WorkSetCommand } from "./commands/ledger-commands.ts";
 import { HookCommand, MapCommand } from "./commands/host-commands.ts";
 
 const cli = new Cli([
@@ -11,6 +11,7 @@ const cli = new Cli([
   new DecideCommand(),
   new SupersedeCommand(),
   new SearchCommand(),
+  new ShowCommand(),
   new ResumeCommand(),
   new GraphCommand(),
   new EvidenceCommand(),
