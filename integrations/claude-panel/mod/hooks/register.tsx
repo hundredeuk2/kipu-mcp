@@ -48,6 +48,37 @@ export function visibleRows(rows: MapRow[], isFolded: boolean): MapRow[] {
   return out
 }
 
+/** Cells a character takes on a terminal: two for wide (CJK, Hangul, fullwidth, most emoji), else one. */
+function cellWidth(ch: string) {
+  const c = ch.codePointAt(0) ?? 0
+  const wide =
+    (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) ||
+    (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd)
+  return wide ? 2 : 1
+}
+
+/** Lines cut into screen rows of at most `width` cells, so paging counts what the pane shows. */
+export function wrapRows(lines: string[], width: number): string[] {
+  const out: string[] = []
+  const max = Math.max(10, width)
+  for (const line of lines) {
+    let row = ''
+    let used = 0
+    for (const ch of line) {
+      const w = cellWidth(ch)
+      if (used + w > max) {
+        out.push(row)
+        row = ''
+        used = 0
+      }
+      row += ch
+      used += w
+    }
+    out.push(row)
+  }
+  return out
+}
+
 /** Consecutive cells of one colour as one run, so a row is a handful of texts, not one per cell. */
 function runs(cells: MapCell[]) {
   const out: { text: string; lane: number | null }[] = []
@@ -182,15 +213,19 @@ export const register: Register = on => {
 
     const isFolded = await read($, folded)
     const opened = await read($, detail)
-    // an opened record takes up to half the pane and pages with n/p; long lines wrap rather than being cut
-    const all = opened.status === 'open' ? opened.lines : []
-    const window = Math.max(4, Math.floor(((e.viewport?.rows ?? 30) - 6) / 2))
+    // the pane's own body: rows and cells it may draw in
+    const paneRows = e.props.scroll?.bodyRows ?? e.viewport?.rows ?? 30
+    const paneColumns = e.props.bodyColumns ?? e.viewport?.columns ?? 80
+    // an opened record takes up to half the pane and pages with n/p, counted in screen rows: long lines are cut into
+    // rows that fit the width first, so one long line spans pages rather than overflowing one
+    const all = opened.status === 'open' ? wrapRows(opened.lines, paneColumns) : []
+    const window = Math.max(4, Math.floor((paneRows - 6) / 2))
     const from = Math.min(await read($, detailStart), Math.max(0, all.length - window))
     const lines = all.slice(from, from + window)
     // Folded: next-action changes stay in the work's own line; the map keeps creation, decisions, state and links.
     const rows = visibleRows(map.rows, isFolded)
     // what the person has to answer stays on top, whatever page of the map is shown
-    const room = Math.max(3, (e.viewport?.rows ?? 30) - 3 - (map.waiting.length ? map.waiting.length + 1 : 0) - (lines.length ? lines.length + 1 : 0))
+    const room = Math.max(3, paneRows - 3 - (map.waiting.length ? map.waiting.length + 1 : 0) - (lines.length ? lines.length + 1 : 0))
     const start = Math.min(await read($, offset), Math.max(0, rows.length - room))
     const shown = rows.slice(start, start + room)
     const hidden = isFolded ? map.rows.filter(r => r.node?.kind === 'next_changed').length : 0
@@ -214,7 +249,7 @@ export const register: Register = on => {
               {from + window < all.length && <Button key="detail-next" hotkey="n" label="▼ next" onPress={() => update($, detailStart, s => s + window)} />}
             </Box>
             {lines.map((line, i) => (
-              <Text key={`d${from + i}`} wrap="wrap">
+              <Text key={`d${from + i}`} wrap="truncate-end">
                 {line}
               </Text>
             ))}

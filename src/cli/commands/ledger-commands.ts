@@ -108,7 +108,7 @@ export class ShowCommand extends LedgerCommand {
     const kind = args.one("kind");
     if (kind !== undefined && kind !== "work" && kind !== "decision") throw new UsageError("show --kind accepts work or decision");
     const r = await ledger.show(id, kind);
-    if (!r) throw new LedgerError(id.startsWith("d-") ? "unknown_decision" : "unknown_work", `no decision or work ${id}`);
+    if (!r) throw new LedgerError((kind ?? (id.startsWith("d-") ? "decision" : "work")) === "decision" ? "unknown_decision" : "unknown_work", `no decision or work ${id}`);
     return { tool: this.tool, count: 1, json: r, text: ShowCommand.render(r) };
   }
 

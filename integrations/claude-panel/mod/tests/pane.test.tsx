@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { visibleRows } from '../hooks/register.tsx'
+import { visibleRows, wrapRows } from '../hooks/register.tsx'
 import shop from './shop.ts'
 
 // A synthetic project (shop: product → cart, search) as `kipu map --format rows` prints it; no real ledger is read.
@@ -115,6 +115,7 @@ test('Enter on a row opens that record above the map, as `kipu show` prints it, 
     runs.push([...e.argv])
     const ok = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
     if (e.argv[1] === '--help') return ok('kipu')
+    if (e.argv[1] === 'show' && e.argv[2] === 'wide') return ok(`chain        ${'A'.repeat(1900)}END`) // one logical line, 24 rows at 80 cells
     if (e.argv[1] === 'show') return ok(e.argv[2] === 'long' ? Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n') : 'cart · work active\npurpose      장바구니\nnext         결제 연동\n')
     return ok(JSON.stringify(map))
   })
@@ -140,5 +141,19 @@ test('Enter on a row opens that record above the map, as `kipu show` prints it, 
   await ui.press({ key: 'detail-next' })
   expect(await ui.find({ type: 'Text', text: /^line 19$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /^line 0$/ })).toBeFalsy()
+  // one very long line is cut into rows of the pane's width and paged like any other: its end is reachable
+  map.rows[1]!.node!.ref = 'wide'
+  await $.command.run({ command: 'goal-map' })
+  await ui.press({ key: 'row:1' })
+  expect(await ui.find({ type: 'Text', text: /lines 1–12 of 24/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /END$/ })).toBeFalsy()
+  await ui.press({ key: 'detail-next' })
+  expect(await ui.find({ type: 'Text', text: /END$/ })).toBeTruthy()
   await ui.unmount()
+})
+
+test('rows are cut by terminal cells: a wide character takes two', async () => {
+  expect(wrapRows(['abcdefghijklmnop'], 10)).toEqual(['abcdefghij', 'klmnop'])
+  expect(wrapRows(['가나다라마바사아자차카'], 10)).toEqual(['가나다라마', '바사아자차', '카'])
+  expect(wrapRows(['', 'x'], 10)).toEqual(['', 'x'])
 })
