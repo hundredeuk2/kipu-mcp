@@ -16,10 +16,11 @@ The name comes from the Inca *khipu* (quipu), a record kept in knotted cords. He
 
 - **What you are working on** — purpose, status, next action, the goal it serves, and what it waits for you to decide.
 - **Which decisions are current** — what replaced what, and why. Superseded decisions stay in the history.
-- **Who decided** — `decided_by: user` needs evidence: your own message in this project's Claude Code or Codex session log, or a quote you confirm yourself through the CLI. A user claim without it is refused; the agent's own choices are recorded as `agent` ([how it is checked](docs/provenance.md)).
+- **Who decided** — `decided_by: user` needs evidence: your own message in this project's Claude Code or Codex session log, or a quote you confirm yourself through the CLI. A user claim without it is refused; the agent's own choices are recorded as `agent` ([how it is checked](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/provenance.md)).
 
 The next session reads it back through `resume_context`, or the session-start hook puts a summary in front of it.
 
+- Session logs are read, never copied: a cited quote is at most 200 characters, with secrets masked.
 - Plain Markdown in `<repo>/.kipu/`. No database, no hosted service; commit it to share with your team or ignore it.
 - One stdio MCP server for Claude Code, Codex and Claude Desktop, a CLI with the same operations, session-start and Stop hooks, and the map in a browser window or a pane beside your agent.
 - Node 20 or newer. Two runtime dependencies: `@modelcontextprotocol/server`, `zod`.
@@ -55,7 +56,7 @@ args = ["/absolute/path/to/kipu-mcp/dist/mcp/main.js"]
 default_tools_approval_mode = "approve"   # let kipu's writes through without asking (needed for codex exec)
 ```
 
-One entry serves every repository: Codex starts the server in the session's folder. `codex mcp add kipu -- node $KIPU/dist/mcp/main.js` writes the first three lines; add the approval line yourself if you use `codex exec`, where a write cannot be approved. Codex hooks are set up separately ([docs/hooks.md](docs/hooks.md)).
+One entry serves every repository: Codex starts the server in the session's folder. `codex mcp add kipu -- node $KIPU/dist/mcp/main.js` writes the first three lines; add the approval line yourself if you use `codex exec`, where a write cannot be approved. Codex hooks are set up separately ([docs/hooks.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/hooks.md)).
 
 **Claude Desktop** (`claude_desktop_config.json`; Desktop has no project folder, so name the repository):
 
@@ -102,7 +103,7 @@ An agent does the same through MCP:
 
 ## See the map
 
-`kipu view` opens this project's goal map in one local window that follows you between projects and redraws when the records change. Newest record on top, one lane per goal, superseded decisions faded and linked to their replacement, and what waits for you shown first. Hosts beside your agent (a Claude Code pane, an Orca sidebar) read the same map with `kipu map`. Details: [docs/goal-map.md](docs/goal-map.md).
+`kipu view` opens this project's goal map in one local window that follows you between projects and redraws when the records change. Newest record on top, one lane per goal, superseded decisions faded and linked to their replacement, and what waits for you shown first. Hosts beside your agent (a Claude Code pane, an Orca sidebar) read the same map with `kipu map`. Details: [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md).
 
 ## Tools (MCP) and commands (CLI)
 
@@ -119,7 +120,7 @@ An agent does the same through MCP:
 | — | `view`, `map` | the map in a window, or for a host beside your agent |
 | — | `doctor [--fix]` | malformed files, half-finished supersedes, broken seals, stale locks, unusable settings |
 | — | `stats` | how often each tool and hook ran (`.kipu/usage.jsonl`, no content) |
-| — | `hook session-start`, `hook stop` | the [hooks](docs/hooks.md) |
+| — | `hook session-start`, `hook stop` | the [hooks](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/hooks.md) |
 
 ## AGENTS.md / CLAUDE.md block
 
@@ -136,12 +137,12 @@ Add this to your project's instructions (also in `examples/AGENTS-snippet.md`):
 
 ## Documentation
 
-- [Hooks and the plugin](docs/hooks.md) — the session-start summary, the Stop check on `Kipu-Work:` commits, Codex hooks
-- [Who decided](docs/provenance.md) — the provenance rule, which session logs are read, `human_session_paths` for multi-agent setups
-- [The goal map](docs/goal-map.md) — the window, panels, and the graph model (`graph --json`)
-- [Storage](docs/storage.md) — the files, retries, several clients at once
-- [Architecture](docs/architecture.md) and [Contributing](docs/contributing.md)
+- [Hooks and the plugin](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/hooks.md) — the session-start summary, the Stop check on `Kipu-Work:` commits, Codex hooks
+- [Who decided](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/provenance.md) — the provenance rule, which session logs are read, `human_session_paths` for multi-agent setups
+- [The goal map](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md) — the window, panels, and the graph model (`graph --json`)
+- [Storage](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/storage.md) — the files, retries, several clients at once
+- [Architecture](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/architecture.md) and [Contributing](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/contributing.md)
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](https://github.com/hundredeuk2/kipu-mcp/blob/main/LICENSE).

@@ -1,5 +1,5 @@
 // What a session's commits say the ledger should have caught up with: each commit made since the session started
-// names its work in a `Kipu-Work: <id>` trailer, and a named work that does not exist, was not written during the
+// names its work in a WORK_TRAILER trailer, and a named work that does not exist, was not written during the
 // session, or was closed with its old next action is something to fix. Each commit is reviewed once per session.
 
 import { readWorkCommits, type WorkCommit } from "../activity.ts";

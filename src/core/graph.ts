@@ -114,7 +114,7 @@ export interface GraphCoverage {
 export interface ActivityDay {
   date: string;
   commits: number;
-  /** commits with a `Kipu-Work: <id>` or `Decision: <id>` trailer */
+  /** commits with a WORK_TRAILER or `Decision: <id>` trailer */
   commits_linked: number;
   ledger_events: number;
 }

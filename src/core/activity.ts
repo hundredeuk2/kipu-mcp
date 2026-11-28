@@ -2,7 +2,7 @@
 // commits that name no work item, hints that something went unrecorded. It is NOT a miss rate: one goal spans
 // many commits, a commit can serve several goals, and dropped goals often have no commit at all.
 //
-// A commit is "linked" when its message carries a `Kipu-Work: <id>` (WORK_TRAILER) or `Decision: <id>` trailer (git's own
+// A commit is "linked" when its message carries a WORK_TRAILER (`<Name>-Work: <id>`) or `Decision: <id>` trailer (git's own
 // trailer parsing: the block at the end of the message). Commits are chosen and counted by one date, the
 // author date (closest to the day the work was done). git can only filter by committer date, so the whole
 // history is read and filtered here. Any failure (no git, not a repository, timeout) is an answer, never an exception.
@@ -44,7 +44,7 @@ export interface CommitReadOptions {
 
 const RECORD = "\x1e";
 const FIELD = "\x1f";
-const LINK_TRAILER = new RegExp(`^(${WORK_TRAILER}|decision)[ \\t]*:[ \\t]*\\S`, "im");
+const LINK_TRAILER = new RegExp(`^(${WORK_TRAILER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|decision)[ \\t]*:[ \\t]*\\S`, "im");
 
 /** True when trailer lines (git log %(trailers:only)) include a work (WORK_TRAILER) or Decision trailer with a value. */
 export function linkedByTrailers(trailers: string): boolean {

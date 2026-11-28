@@ -74,7 +74,7 @@ export class SessionStartHook extends AgentHook {
 
 /**
  * Stop: before the agent ends its turn, check the work this session committed to. A commit made in this session
- * whose `Kipu-Work: <id>` trailer names a work that was not written during the session (or does not exist, or
+ * whose WORK_TRAILER trailer names a work that was not written during the session (or does not exist, or
  * was closed with its old next action) sends the agent back once with what to fix. Each commit is brought up at
  * most once per session, and the agent may answer "nothing changed": a reminder that can only be silenced by
  * writing would fill the ledger with filler.

@@ -4,6 +4,22 @@
   "description": "Kipu: knots of what you and your AI agents decided, and why, kept as Markdown in your repository and shown as a git-graph map.",
   "type": "module",
   "license": "Apache-2.0",
+  "author": "hundredeuk2",
+  "homepage": "https://github.com/hundredeuk2/kipu-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/hundredeuk2/kipu-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "claude-code",
+    "codex",
+    "ai-agents",
+    "decision-log",
+    "context",
+    "provenance",
+    "git-graph"
+  ],
   "engines": {
     "node": ">=20"
   },

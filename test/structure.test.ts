@@ -5,7 +5,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CLI_NAME, ENV_PREFIX, MCP_BIN_NAME, MCP_SERVER_NAME, PACKAGE_NAME, PRODUCT_NAME, STORE_DIR } from "../src/name.ts";
+import { CLI_NAME, ENV_PREFIX, MCP_BIN_NAME, MCP_SERVER_NAME, PACKAGE_NAME, PRODUCT_NAME, STORE_DIR, VERSION, WORK_TRAILER } from "../src/name.ts";
 import { PKG_DIR } from "./helpers.ts";
 
 const SRC = join(PKG_DIR, "src");
@@ -46,10 +46,19 @@ describe("package structure", () => {
     expect(pkg.private).toBeUndefined(); // published to npm
   });
 
+  it("one version everywhere: package.json, its lockfile, src/name.ts and the plugin manifest", async () => {
+    const json = async (file: string) => JSON.parse(await readFile(join(PKG_DIR, file), "utf8")) as { version: string; packages?: Record<string, { version?: string }> };
+    const lock = await json("package-lock.json");
+    expect((await json("package.json")).version).toBe(VERSION);
+    expect(lock.version).toBe(VERSION);
+    expect(lock.packages?.[""]?.version).toBe(VERSION);
+    expect((await json(".claude-plugin/plugin.json")).version).toBe(VERSION);
+  });
+
   it("the product name is written only in src/name.ts", async () => {
     for (const file of await sources(SRC)) {
       if (file.endsWith("name.ts")) continue;
-      expect(await readFile(file, "utf8"), relative(PKG_DIR, file)).not.toMatch(/kipu|KIPU/);
+      expect(await readFile(file, "utf8"), relative(PKG_DIR, file)).not.toMatch(new RegExp(PRODUCT_NAME, "i"));
     }
   });
 
@@ -106,6 +115,11 @@ describe("names outside src/name.ts", () => {
       { re: /The name `([^`]+)` comes from/g, expect: [PRODUCT_NAME] },
       { re: /Exported as `([^`]+)\/mcp`/g, expect: [PACKAGE_NAME] },
       { re: /Work-context ledger \(([^)]+)\)/g, expect: [PRODUCT_NAME] },
+      { re: /`([A-Za-z0-9]+-Work)\b/g, expect: [WORK_TRAILER] },
+      { re: /`(\S+): no change`/g, expect: [PRODUCT_NAME] },
+      { re: /\b([a-z0-9-]+)@([a-z0-9-]+)-local\b/g, expect: [PRODUCT_NAME, PRODUCT_NAME] },
+      { re: /--scope local (\S+) --/g, expect: [MCP_SERVER_NAME] },
+      { re: /codex mcp add (\S+) --/g, expect: [MCP_SERVER_NAME] },
     ],
     "examples/codex-config.toml": [
       { re: /\[mcp_servers\.([^\]]+)\]/g, expect: [MCP_SERVER_NAME] },
