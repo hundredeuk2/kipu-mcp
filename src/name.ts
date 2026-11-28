@@ -3,10 +3,12 @@
 
 /** Change this (and package.json) to rename everything. */
 export const PRODUCT_NAME = "kipu";
-export const VERSION = "0.2.0";
+export const VERSION = "0.2.1";
 
 /** npm package name */
 export const PACKAGE_NAME = "@hundredeuk2/kipu-mcp";
+/** the server's name in the MCP Registry: package.json "mcpName" and server.json "name" (GitHub-verified namespace) */
+export const REGISTRY_NAME = `io.github.${PACKAGE_NAME.slice(1, PACKAGE_NAME.indexOf("/"))}/${PACKAGE_NAME.slice(PACKAGE_NAME.indexOf("/") + 1)}`;
 /** CLI command */
 export const CLI_NAME = PRODUCT_NAME;
 /** stdio MCP server command */
