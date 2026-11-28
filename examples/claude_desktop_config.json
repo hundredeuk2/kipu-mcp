@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "kipu": {
-      "command": "node",
-      "args": ["/absolute/path/to/kipu-mcp/dist/mcp/main.js"],
+      "command": "npx",
+      "args": ["-y", "@hundredeuk2/kipu-mcp"],
       "env": { "KIPU_ROOT": "/absolute/path/to/your/repo" }
     }
   }

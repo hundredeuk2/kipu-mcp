@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node /absolute/path/to/kipu-mcp/dist/cli/main.js hook session-start"
+            "command": "kipu hook session-start"
           }
         ]
       }
@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node /absolute/path/to/kipu-mcp/dist/cli/main.js hook stop"
+            "command": "kipu hook stop"
           }
         ]
       }

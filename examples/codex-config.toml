@@ -1,7 +1,7 @@
 # ~/.codex/config.toml
 [mcp_servers.kipu]
-command = "node"
-args = ["/absolute/path/to/kipu-mcp/dist/mcp/main.js"]
+command = "npx"
+args = ["-y", "@hundredeuk2/kipu-mcp"]
 # let kipu's writes through without asking (codex exec cannot ask)
 default_tools_approval_mode = "approve"
 # only to pin one repository; without it the server follows the session's folder

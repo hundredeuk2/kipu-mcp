@@ -16,13 +16,10 @@ You accept AI suggestions fast. Hours later you can't say what you decided, why 
 
 ## Try it with Claude Code
 
-Node 20+. Until the npm release, build it once from source:
+Node 20+. In your project:
 
 ```sh
-git clone https://github.com/hundredeuk2/kipu-mcp && cd kipu-mcp
-npm install && npm run build && export KIPU="$PWD"
-cd /path/to/your/project
-claude mcp add --transport stdio --scope local kipu -- node "$KIPU/dist/mcp/main.js"
+claude mcp add --transport stdio --scope local kipu -- npx -y @hundredeuk2/kipu-mcp
 ```
 
 Codex, Claude Desktop, sharing it with your team, and the Claude Code plugin (which adds a summary at session start and a check before the agent stops): [docs/install.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md).

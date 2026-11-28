@@ -10,13 +10,13 @@ The summary says when it was made (`As of 2026-11-27 19:06 +09:00; later records
 
 **The hook never changes ledger records** (`work/`, `decisions/`). It does write one thing: a line in the local, gitignored `.kipu/usage.jsonl` (tool name, time, client, result count — no content), so `stats` can count how often the summary was shown. It also notes when the session started, for the Stop hook, in a small file outside the repository (`CLAUDE_PLUGIN_DATA`, or a temp folder). It creates nothing when the repository has no ledger.
 
-**Claude Code** — `.claude/settings.json` (`examples/claude-code-settings.json`):
+**Claude Code** — `.claude/settings.json` (`examples/claude-code-settings.json`; `kipu` on your PATH from `npm install -g @hundredeuk2/kipu-mcp`, or use `node /absolute/path/to/kipu-mcp/dist/cli/main.js` from a checkout):
 
 ```json
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "node /absolute/path/to/kipu-mcp/dist/cli/main.js hook session-start" }] }
+      { "hooks": [{ "type": "command", "command": "kipu hook session-start" }] }
     ]
   }
 }

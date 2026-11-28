@@ -1,6 +1,6 @@
 # CLI
 
-The CLI does what the MCP tools do, plus the map, evidence lookups, stats and checks. From a checkout, `KIPU` is the folder you built (see [install.md](install.md)); once published, `npx -y --package @hundredeuk2/kipu-mcp kipu …` runs it.
+The CLI does what the MCP tools do, plus the map, evidence lookups, stats and checks. `npm install -g @hundredeuk2/kipu-mcp` gives you `kipu`, or run it once with `npx -y --package @hundredeuk2/kipu-mcp kipu …`. The quick start below runs it from a checkout (`KIPU` is the folder you built, see [install.md](install.md)); with the global install, drop the `kipu()` line.
 
 ## Quick start: first work item → first decision → resume
 
