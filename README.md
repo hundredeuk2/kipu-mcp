@@ -6,9 +6,9 @@
 
 You accept AI suggestions fast. Hours later you can't say what you decided, why the plan changed, or which choice to go back to — and neither can the agent's next session. kipu keeps that record as plain Markdown in your repo and draws the map beside your agent.
 
-![kipu watch: goals as lanes, decisions as knots, what waits for you on top; Enter on a decision shows why it changed](https://raw.githubusercontent.com/hundredeuk2/kipu-mcp/main/assets/kipu-watch.gif)
+![Claude Code with the kipu goal map beside the chat: a new idea becomes a lane and a decision as you talk; the opened decision shows who decided, the quote and what it replaced](https://raw.githubusercontent.com/hundredeuk2/kipu-mcp/main/assets/agent-demo.gif)
 
-*`kipu watch` in a demo repository: what waits for you on top, and Enter on a decision shows why it changed and what it replaced. The MCP server works on its own; the map is optional.*
+*Talking to Claude Code in a demo repository: the new idea becomes its own lane on the map, the decisions land on it, and the opened decision shows it was the user's call — with the quote — and what it replaced. The MCP server works on its own; the map is optional.*
 
 - **Where you are** — goals, next actions, and what waits for you to decide.
 - **What changed and why** — replaced decisions stay, linked to what replaced them and the reason.
@@ -57,7 +57,11 @@ The next session starts from what was recorded: `resume_context` returns the wor
 | `search_records` | find decisions by words, path or work — or open one in full by id: reason, alternatives, evidence, what replaced what |
 | `find_evidence` | your own recent messages, to cite when you made the call |
 
-`kipu watch` keeps the map on your terminal, beside the agent — Enter on a row opens that decision or work in full. The same operations as a CLI, and the map for a pane beside your agent: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md).
+`kipu watch` keeps the map on your terminal, beside the agent — Enter on a row opens that decision or work in full.
+
+![kipu watch: what waits for you on top; Enter on a decision shows why it changed](https://raw.githubusercontent.com/hundredeuk2/kipu-mcp/main/assets/kipu-watch.gif)
+
+ The same operations as a CLI, and the map for a pane beside your agent: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md).
 
 ## What it keeps, and where
 

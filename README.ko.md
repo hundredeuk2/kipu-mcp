@@ -6,9 +6,9 @@
 
 AI를 다루다 보면 추천과 결과를 빨리빨리 받아들이느라, 내가 뭘 정했는지, 왜 계획이 바뀌었는지, 어디로 돌아가야 하는지 놓치기 쉽습니다. 다음 세션의 에이전트도 마찬가지입니다. kipu는 그 기록을 저장소 안에 Markdown으로 남기고, 에이전트 옆에 지도로 보여 줍니다. 이정표가 git graph처럼 같이 보이니, 어디까지 왔고 어느 결정으로 돌아가면 되는지 바로 보입니다.
 
-![kipu watch: 목표는 줄기, 결정은 매듭, 내 결정을 기다리는 일은 맨 위. 결정에서 Enter를 누르면 왜 바뀌었는지 나옵니다](https://raw.githubusercontent.com/hundredeuk2/kipu-mcp/main/assets/kipu-watch.gif)
+![Claude Code 옆에 kipu 목표 지도: 대화하는 동안 새 의도가 줄기와 결정으로 생기고, 연 결정에는 누가 정했는지와 인용, 무엇을 대신했는지가 나옵니다](https://raw.githubusercontent.com/hundredeuk2/kipu-mcp/main/assets/agent-demo.gif)
 
-*예시 저장소에서 `kipu watch`를 띄운 모습. 내 결정을 기다리는 일이 맨 위에 있고, 결정 줄에서 Enter를 누르면 왜 바뀌었는지와 무엇을 대신했는지 나옵니다. MCP 서버는 지도 없이도 동작합니다.*
+*예시 저장소에서 Claude Code와 대화하는 모습. 새 아이디어가 지도에 자기 줄기로 생기고 결정이 그 위에 쌓이며, 연 결정에는 사용자가 정했다는 것과 그 말의 인용, 무엇을 대신했는지가 나옵니다. MCP 서버는 지도 없이도 동작합니다.*
 
 - **지금 어디인지** — 목표, 다음 할 일, 내가 정해 줘야 하는 일.
 - **무엇이 왜 바뀌었는지** — 교체된 결정도 지워지지 않고, 무엇으로 왜 바뀌었는지와 함께 남습니다.
@@ -57,7 +57,11 @@ Claude 데스크톱 앱의 Code 탭과 ChatGPT 데스크톱 앱의 Codex에서�
 | `search_records` | 단어, 경로, 작업으로 결정 찾기. id를 주면 그 기록 전체(이유, 다른 선택지, 근거, 교체 계보) |
 | `find_evidence` | 내가 정했다고 인용할 내 최근 메시지 |
 
-`kipu watch`를 에이전트 옆 터미널에서 실행하면 지도가 계속 갱신되고, 줄에서 Enter를 누르면 그 결정이나 작업을 자세히 볼 수 있습니다. 같은 일을 하는 CLI와 패널용 지도: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md) (영어).
+`kipu watch`를 에이전트 옆 터미널에서 실행하면 지도가 계속 갱신되고, 줄에서 Enter를 누르면 그 결정이나 작업을 자세히 볼 수 있습니다.
+
+![kipu watch: 내 결정을 기다리는 일이 맨 위, 결정에서 Enter를 누르면 왜 바뀌었는지 나옵니다](https://raw.githubusercontent.com/hundredeuk2/kipu-mcp/main/assets/kipu-watch.gif)
+
+ 같은 일을 하는 CLI와 패널용 지도: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md) (영어).
 
 ## 무엇을 어디에 남기나
 
