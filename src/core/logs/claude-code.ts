@@ -4,6 +4,7 @@
 import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { pathForms, type ProjectScope } from "../scope.ts";
+import { LedgerWrites, type Wrote } from "./ledger-writes.ts";
 import { SessionLogSource, type Compaction, type CompactionOptions, type ListOptions, type LogMessage, type Lookup, type Skipped } from "./session-log.ts";
 
 // user-role lines the client writes itself: command echoes, reminders, background task results, peer agents, hook feedback
@@ -21,10 +22,12 @@ interface Scan {
 export class ClaudeCodeLogs extends SessionLogSource {
   readonly client = "claude-code" as const;
   readonly #dir: string;
+  readonly #writes: LedgerWrites;
 
-  constructor(claudeDir: string) {
+  constructor(claudeDir: string, writes: LedgerWrites = new LedgerWrites()) {
     super();
     this.#dir = claudeDir;
+    this.#writes = writes;
   }
 
   /**
@@ -80,7 +83,11 @@ export class ClaudeCodeLogs extends SessionLogSource {
     return { messages: out, skipped };
   }
 
-  /** `compact_boundary` system lines: when, why (auto/manual) and the context size before and after. */
+  /**
+   * `compact_boundary` system lines (when, why, the context size before and after), with what the session wrote to
+   * this repository's ledger: its ledger tool calls and CLI commands, counted once their tool_result came back
+   * without an error.
+   */
   protected async gatherCompactions(scope: ProjectScope, opts: CompactionOptions): Promise<Compaction[] | null> {
     const files = await this.sessionFiles(scope);
     if (files === null) return null;
@@ -92,10 +99,15 @@ export class ClaudeCodeLogs extends SessionLogSource {
         const cwd = await this.firstCwd(f.path);
         if (!cwd || !scope.contains(cwd) || (opts.humanOnly && !scope.isHuman(cwd))) continue;
         const session = basename(f.path, ".jsonl");
-        const wrote: Compaction["wrote"] = { works: [], decisions: [] };
+        const wrote: Wrote = { works: [], decisions: [] };
         const marks: Compaction[] = [];
-        // a text test first: only boundary lines and lines that may hold a ledger write are parsed
-        const keep = (line: string) => line.includes('"compact_boundary"') || line.includes('"tool_use"');
+        /** calls that may write, by tool_use id, until their result says whether they succeeded */
+        const pending = new Map<string, { name: string; input: Record<string, unknown> | undefined; cwd: string }>();
+        // a text test first: boundaries, calls that may write, and the results of those calls are the only lines parsed
+        const keep = (line: string) =>
+          line.includes('"compact_boundary"') ||
+          (line.includes('"tool_use"') && this.#writes.mayHold(line)) ||
+          (line.includes('"tool_result"') && [...pending.keys()].some((id) => line.includes(id)));
         for await (const { obj } of this.jsonLines(f.path, keep)) {
           if (!obj || obj.isSidechain === true) continue; // a subagent's own context, not this session's
           if (this.str(obj.type) === "system" && this.str(obj.subtype) === "compact_boundary") {
@@ -104,13 +116,23 @@ export class ClaudeCodeLogs extends SessionLogSource {
             marks.push({ client: this.client, session, at: this.str(obj.timestamp), trigger: trigger === "auto" || trigger === "manual" ? trigger : null, tokens_before: this.tokenCount(meta.preTokens), tokens_after: this.tokenCount(meta.postTokens), wrote });
             continue;
           }
-          const content = this.str(obj.type) === "assistant" ? this.rec(obj.message)?.content : undefined;
+          const content = this.rec(obj.message)?.content;
           for (const block of Array.isArray(content) ? content : []) {
             const b = this.rec(block);
-            if (!b || this.str(b.type) !== "tool_use") continue;
-            const input = this.rec(b.input);
-            if (this.str(b.name) === "Bash") this.noteCliWrites(this.str(input?.command), wrote);
-            else this.noteWrite(this.str(b.name), input, wrote);
+            if (!b) continue;
+            if (this.str(obj.type) === "assistant" && this.str(b.type) === "tool_use") {
+              const name = this.str(b.name);
+              // the shell's directory when the command ran (it follows `cd`), else where the session started
+              if (name === "Bash" || this.#writes.isWriteTool(name)) pending.set(this.str(b.id), { name, input: this.rec(b.input), cwd: this.str(obj.cwd) || cwd });
+            } else if (this.str(obj.type) === "user" && this.str(b.type) === "tool_result") {
+              const call = pending.get(this.str(b.tool_use_id));
+              if (!call) continue;
+              pending.delete(this.str(b.tool_use_id));
+              if (b.is_error === true) continue; // refused or failed: nothing was written
+              const result = typeof b.content === "string" ? b.content : this.blocksText(b.content, ["text"]).text;
+              if (call.name === "Bash") this.#writes.shell(this.str(call.input?.command), call.cwd, scope.inRepository, result, wrote);
+              else this.#writes.tool(call.name, call.input, result, wrote);
+            }
           }
         }
         out.push(...marks);

@@ -18,9 +18,9 @@ export function nodeLabel(node:{kind:string;work:string;eventIndex:number|null},
   return {kind,title};
 }
 
-/** What a compaction row says after its kind: who, why and how much context was left ("Claude Code · automatic · 600k → 24k tokens"). Self-contained, inlined like nodeLabel. */
-export function compactionLabel(x:{client:string;trigger:string|null;tokens_before:number|null;tokens_after:number|null}, c:CompactionCopy) {
+/** What a compaction row says after its kind: who, why, how much context was left, and the works its session wrote to ("Claude Code · automatic · 600k → 24k tokens · pay"). Self-contained, inlined like nodeLabel. */
+export function compactionLabel(x:{client:string;works?:string[];trigger:string|null;tokens_before:number|null;tokens_after:number|null}, c:CompactionCopy) {
   const size=(n:number)=>n>=1000?Math.round(n/1000)+'k':String(n);
   const tokens=x.tokens_before!==null&&x.tokens_after!==null?size(x.tokens_before)+' → '+size(x.tokens_after)+' '+c.tokens:'';
-  return [c.clients[x.client]??x.client,x.trigger?c.compactTriggers[x.trigger]??x.trigger:'',tokens].filter(Boolean).join(' · ');
+  return [c.clients[x.client]??x.client,x.trigger?c.compactTriggers[x.trigger]??x.trigger:'',tokens,(x.works??[]).join(', ')].filter(Boolean).join(' · ');
 }

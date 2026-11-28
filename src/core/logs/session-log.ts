@@ -17,9 +17,9 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable, Transform } from "node:stream";
 import * as zlib from "node:zlib";
-import { CLI_NAME } from "../../name.ts";
 import { projectScope, type ProjectScope } from "../scope.ts";
 import { normalizeForMatch } from "../text.ts";
+import type { Wrote } from "./ledger-writes.ts";
 
 export type LogClient = "claude-code" | "codex";
 export const LOG_CLIENTS: readonly LogClient[] = ["claude-code", "codex"];
@@ -76,11 +76,8 @@ export interface Compaction {
   tokens_before: number | null;
   tokens_after: number | null;
   /** what the compacted session wrote through the ledger (its tools or CLI): the works whose lanes the mark crosses */
-  wrote: { works: string[]; decisions: string[] };
+  wrote: Wrote;
 }
-
-/** the ledger's writing tools, by MCP tool name (the client adds its own prefix, e.g. mcp__<server>__) */
-export const WRITE_TOOLS = ["set_work_context", "record_decision", "supersede_decision"] as const;
 
 export interface CompactionOptions {
   /** only sessions changed since then */
@@ -98,8 +95,6 @@ export interface Skipped {
 }
 
 const SAFE_ID = /^[A-Za-z0-9._:-]{1,128}$/;
-/** a write through the CLI, by its command name or its entry file */
-const CLI_WRITE = new RegExp(`(?:\\b${CLI_NAME}|/cli/main\\.js)\\s+(work\\s+set|decide|supersede)\\b([^\\n;&|]*)`, "g");
 
 export abstract class SessionLogSource {
   abstract readonly client: LogClient;
@@ -152,24 +147,6 @@ export abstract class SessionLogSource {
   /** A count a log states: a non-negative integer, else null. */
   protected tokenCount(v: unknown): number | null {
     return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null;
-  }
-
-  /** What one ledger write names: the work (set_work_context, record_decision) or the decision it replaces (supersede_decision). */
-  protected noteWrite(tool: string, args: Record<string, unknown> | undefined, into: Compaction["wrote"]): void {
-    const name = WRITE_TOOLS.find((t) => tool === t || tool.endsWith(`__${t}`));
-    if (!name || !args) return;
-    const id = this.str(name === "supersede_decision" ? args.old_id : args.work_id);
-    if (id) (name === "supersede_decision" ? into.decisions : into.works).push(id);
-  }
-
-  /** The ledger CLI's writes in a shell command (`<cli> work set --id X`, `decide --work X`, `supersede --old D`). */
-  protected noteCliWrites(command: string, into: Compaction["wrote"]): void {
-    for (const m of command.matchAll(CLI_WRITE)) {
-      const flag = m[1] === "decide" ? "work" : m[1] === "supersede" ? "old" : "id";
-      const value = new RegExp(`--${flag}[ =](?:"([^"]+)"|'([^']+)'|(\\S+))`).exec(m[2] ?? "");
-      const id = value?.[1] ?? value?.[2] ?? value?.[3];
-      if (id) (m[1] === "supersede" ? into.decisions : into.works).push(id);
-    }
   }
 
   private static scopeOf(s: ProjectScope | string): ProjectScope {

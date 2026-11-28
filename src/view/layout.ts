@@ -65,7 +65,8 @@ export function layoutGoalMap(g:GoalGraph, now=Date.now()) {
   for(const id of groups.keys())if(!lanes.has(id))lanes.set(id,nextLane++);
   for(const w of g.works)if((byFrom.has(w.id)||byTo.has(w.id))&&!side.has(w.id))side.set(w.id,nextLane++);
   for(const n of nodes){n.x=n.id==='start'?base(n.work):position(n.work,n.order);const w=works.get(n.work)!;n.uncertain=n.uncertain||(!!w.parent_linked_late&&['work_created','parent_changed'].includes(n.kind))||(n.kind==='work_current'&&['active','blocked'].includes(w.status)&&!!w.last_event_at&&(now-Date.parse(w.last_event_at)>3*86400000||!!g.activity?.some(a=>a.commits>0&&a.date>w.last_event_at!.slice(0,10))));}
-  for(const c of compactions){const ids=g.compactions![c.index]!.works;if(ids)c.xs=[...new Set(ids.filter(id=>works.has(id)).map(id=>position(id,c.order)))].sort((a,b)=>a-b);}
+  // only where the work itself runs at that moment: a lane reused by another work is not this session's
+  for(const c of compactions){const ids=g.compactions![c.index]!.works;if(ids?.length)c.xs=[...new Set(ids.filter(id=>works.has(id)&&firstOf(id).order<=c.order&&c.order<=endOf(id).order).map(id=>position(id,c.order)))].sort((a,b)=>a-b);}
   for(const t of transitions){const fork=nodes.find(n=>t.eventIndex===null?n.id==='transition-'+t.from:n.eventIndex===t.eventIndex)!;t.x=base(t.from);t.y=fork.y;fork.x=t.x;}
   type Edge={from:string;to:string;x1:number;y1:number;x2:number;y2:number;kind:string};
   const edges:Edge[]=[];
