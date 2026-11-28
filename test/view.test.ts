@@ -4,57 +4,50 @@ import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { describe,it,expect } from 'vitest';
-import { parseGraph,projectGraph } from '../src/view/model.ts';
-import { escapeHtml,renderGoalMap,scriptJson } from '../src/view/render.ts';
+import { parseGraph } from '../src/view/model.ts';
+import { layoutGoalMap } from '../src/view/layout.ts';
+import { textGraph } from '../src/view/text.ts';
 import { makeWorld,PKG_DIR } from './helpers.ts';
 const exec=promisify(execFile);
 const fixture=async(name='changes')=>parseGraph(JSON.parse(await readFile(join(PKG_DIR,'test/fixtures/graph-v1',name+'.json'),'utf8')));
+const rowsOf=(g:ReturnType<typeof parseGraph>)=>textGraph(layoutGoalMap(g,Date.parse(g.generated_at)),g).rows;
 
-describe('goal map projection',()=>{
- it('expands active work and ancestors; folds completed and dropped work',async()=>{
-  const g=await fixture(),p=projectGraph(g,'all',[]);expect(p.defaultExpanded).toEqual(['product','files']);
-  const visible=projectGraph(g,'all',p.defaultExpanded);expect(visible.rows.filter(r=>r.e.kind!=='folded').every(r=>['product','files'].includes(r.e.work))).toBe(true);
-  expect(projectGraph(g,'all',g.works.map(w=>w.id)).rows).toHaveLength(g.events.length);
-  expect(projectGraph(g,'decisions',g.works.map(w=>w.id)).rows.every(r=>r.e.kind.startsWith('decision_'))).toBe(true);
-  expect(projectGraph(g,'active',g.works.map(w=>w.id)).rows).toHaveLength(visible.rows.filter(r=>r.e.kind!=='folded').length);
- });
- it('retains typed relations, uncertain roots, and stale / late metadata',async()=>{
-  const g=await fixture();expect(g.works.find(w=>w.id==='unlinked')!.top_level_confirmed).toBe(false);
-  const p=projectGraph(g,'all',g.works.map(w=>w.id),Date.parse(g.generated_at));expect(p.stale).toContain('files');
-  expect(p.lanes.product).not.toEqual(p.lanes.files);expect(p.rows.find(r=>r.e.to==='done')!.e.kind).toBe('status_changed');
+describe('the graph model a panel reads',()=>{
+ it('accepts v1 without its optional parts and rejects another version or duplicate works',async()=>{
+  const g=await fixture();
+  expect(()=>parseGraph({...g,minor:undefined,coverage:undefined,activity:undefined})).not.toThrow();expect(()=>parseGraph({...g,version:2})).toThrow();expect(()=>parseGraph({...g,works:[g.works[0],g.works[0]]})).toThrow();
   expect(g.works.find(w=>w.id==='database')!.replaced_by).toBe('files');expect(g.decisions[1]!.supersedes).toBe('d-sql');
  });
- it('uses later-day commits conservatively, accepts v1 and rejects invalid input',async()=>{
-  const g=await fixture();g.works[0]!.last_event_at='2026-11-25T10:00:00+09:00';g.activity=[{date:'2026-11-25',commits:1,commits_linked:0,ledger_events:0}];
-  expect(projectGraph(g,'all',[],Date.parse('2026-11-26T10:00:00+09:00')).stale).not.toContain('product');g.activity[0]!.date='2026-11-26';expect(projectGraph(g,'all',[],Date.parse('2026-11-26T10:00:00+09:00')).stale).toContain('product');
-  expect(()=>parseGraph({...g,minor:undefined,coverage:undefined,activity:undefined})).not.toThrow();expect(()=>parseGraph({...g,version:2})).toThrow();expect(()=>parseGraph({...g,works:[g.works[0],g.works[0]]})).toThrow();
+ it('keeps the five activity_unavailable codes and reduces anything else to git_failed',async()=>{
+  const g=await fixture();
+  for(const code of ['git_not_found','not_a_repository','unsafe_repository','git_timeout','git_failed']){g.coverage!.activity_unavailable=code;expect(parseGraph(g).coverage!.activity_unavailable).toBe(code);}
+  g.coverage!.activity_unavailable='/Users/private/git stderr secret';expect(parseGraph(g).coverage!.activity_unavailable).toBe('git_failed');
  });
- it('renders 200 works and 1000 decisions without dropping records',async()=>{
+ it('draws 200 works and 1000 decisions as rows without dropping a record',async()=>{
   const g=await fixture('large');expect(g.works).toHaveLength(200);expect(g.decisions).toHaveLength(1000);
-  const p=projectGraph(g,'all',g.works.map(w=>w.id));expect(p.rows).toHaveLength(g.events.length);expect(renderGoalMap(g)).toContain('200 works / 1,000 decisions');
+  const layout=layoutGoalMap(g,Date.parse(g.generated_at));expect(layout.nodes.filter(n=>n.eventIndex!==null)).toHaveLength(g.events.length);
+  expect(rowsOf(g).filter(r=>r.kind==='node').length).toBeGreaterThanOrEqual(g.events.length);
  });
- it('ignores unknown event kinds and accepts nullable producer evidence / previous values',async()=>{
-  const g=await fixture('unknown-kind'),p=projectGraph(g,'all',g.works.map(w=>w.id));expect(p.ignoredEvents).toBe(1);expect(p.rows).toHaveLength(g.events.length-1);expect(p.rows.some(r=>r.e.kind==='future_goal_reconciled')).toBe(false);expect(renderGoalMap(g)).toContain('Unsupported events omitted');
-  const known={...g,events:[{...g.events[0]!,kind:'top_level_changed',from:null,to:'true'}]};expect(projectGraph(known,'all',['product']).rows.filter(r=>r.e.kind!=='folded')).toHaveLength(1);
+ it('leaves unknown event kinds out and accepts nullable producer evidence and previous values',async()=>{
+  const g=await fixture('unknown-kind');expect(layoutGoalMap(g).ignoredEvents).toBe(1);
+  expect(rowsOf(g).some(r=>r.node?.kind==='future_goal_reconciled')).toBe(false);
  });
-});
-describe('offline renderer and CLI',()=>{
- it('preserves five activity error categories with distinct safe copy',async()=>{
-  const g=await fixture(),messages=['Git is not installed','Not a Git repository','Git blocked this repository as unsafe','Git activity lookup timed out','Git activity could not be read'];
-  for(const [i,code] of ['git_not_found','not_a_repository','unsafe_repository','git_timeout','git_failed'].entries()){g.coverage!.activity_unavailable=code;expect(parseGraph(g).coverage!.activity_unavailable).toBe(code);expect(renderGoalMap(g)).toContain(escapeHtml('"activity_unavailable": "'+messages[i]+'"'));}
+ it('draws each kind of point with its mark; an active or blocked work gone quiet is hollow',async()=>{
+  const at=(h:number)=>new Date(Date.parse('2026-11-20T00:00:00.000Z')+h*3600000).toISOString();
+  const work=(id:string,status:string,last:number)=>({id,purpose:id,status,parent:null,replaced_by:null,next_action:'n',created_at:at(0),updated_at:at(last),top_level_confirmed:true,last_event_at:at(last),parent_linked_late:false});
+  const created=(id:string)=>({at:at(0),kind:'work_created',work:id,ref:null,from:null,to:'active',reason:'',client:'cli'});
+  const ids=['fresh','quiet','later-commit','same-day','held','held-quiet','paused','paused-quiet','done','dropped'];
+  const status:Record<string,string>={held:'blocked','held-quiet':'blocked',paused:'paused','paused-quiet':'paused',done:'done',dropped:'dropped'};
+  // now is hour 100; 'later-commit' is 40 hours old (inside three days) with a commit the next day, 'same-day' has a commit on its own day
+  const last:Record<string,number>={quiet:0,'later-commit':60,'held-quiet':0,'paused-quiet':0};
+  const base={version:1,minor:1,root:'r',generated_at:at(100),decisions:[],coverage:{ledger_started_at:at(0)}};
+  const g=parseGraph({...base,works:ids.map(id=>work(id,status[id]??'active',last[id]??99)),events:ids.map(created),activity:[{date:at(84).slice(0,10),commits:1,commits_linked:0,ledger_events:0},{date:at(99).slice(0,10),commits:1,commits_linked:0,ledger_events:0}]});
+  const marks=Object.fromEntries(textGraph(layoutGoalMap(g,Date.parse(at(100))),g).rows.filter(r=>r.node?.kind==='work_current').map(r=>[r.node!.work,r.node!.glyph]));
+  // fresh: recorded hours ago; quiet: four days without a record; later-commit: a commit on a day after its last record
+  expect(marks).toEqual({fresh:'◉',quiet:'○','later-commit':'○','same-day':'◉',held:'◉','held-quiet':'○',paused:'●','paused-quiet':'●',done:'■',dropped:'✕'}); // only active or blocked work goes hollow
+  expect(textGraph(layoutGoalMap(g,Date.parse(at(100))),g).rows.at(-1)!.node!.glyph).toBe('◆');
  });
-
- it('asserts graph-only defaults, replacement forks, accessible summaries and literal DOM insertion in Chromium',async()=>{
-  await exec(process.execPath,[join(PKG_DIR,'test/view-dom.mjs')],{timeout:30000});
- },40000);
- it('limits stale to active/blocked and keeps collapsed parent anchors',async()=>{
-  const g=await fixture();for(const w of g.works)w.last_event_at='2020-01-01T00:00:00Z';
-  const p=projectGraph(g,'all',['files']);expect(p.stale.sort()).toEqual(g.works.filter(w=>['active','blocked'].includes(w.status)).map(w=>w.id).sort());expect(p.rows.find(r=>r.e.work==='product')?.e.kind).toBe('folded');
-  const secret='/Users/private/git stderr secret';g.coverage!.activity_unavailable=secret;expect(renderGoalMap(g)).not.toContain(secret);
-  g.coverage!.entries_skipped=[];expect(renderGoalMap(g)).toContain('History entries skipped <strong>0</strong>');delete g.coverage!.entries_skipped;expect(renderGoalMap(g)).toContain('History entries skipped <strong>Not provided</strong>');
- });
-
- it('integrates real goalGraph v1.1, the graph JSON pipeline into the map page, and dev usage',async()=>{
+ it('integrates goalGraph v1.1, graph --json, the rows, and dev usage',async()=>{
   const world=await makeWorld({logs:false}),ledger=new Ledger(world.root,{logs:world.logs}),cli=join(PKG_DIR,'src/cli/main.ts');
   await ledger.setWorkContext({work_id:'goal',purpose:'Integration goal',top_level:true},'cli');
   await ledger.setWorkContext({work_id:'child',purpose:'Integration child'},'cli');
@@ -63,18 +56,11 @@ describe('offline renderer and CLI',()=>{
   await writeFile(file,content.replace(/- at: "[^"]+"/,'- at: "invalid"'));
   await exec('git',['init'],{cwd:world.root,env:world.env});
   await exec('git',['-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--allow-empty','-m','fixture\n\nKipu-Work: child'],{cwd:world.root,env:world.env});
-  const g=await ledger.goalGraph();expect(g.minor).toBe(1);expect(g.works.find(w=>w.id==='goal')!.top_level_confirmed).toBe(true);expect(g.works.find(w=>w.id==='child')!.parent_linked_late).toBe(true);expect(g.works.every(w=>!!w.last_event_at)).toBe(true);expect(g.coverage.entries_skipped?.[0]?.count).toBe(1);expect(g.activity?.some(a=>a.commits===1&&a.commits_linked===1)).toBe(true);expect(()=>renderGoalMap(g)).not.toThrow();
-  const run=async(args:string[],stdin='')=>{const p=exec(process.execPath,[cli,...args,'--root',world.root,'--purpose','dev'],{env:world.env});p.child.stdin?.end(stdin);return p;};
+  const g=await ledger.goalGraph();expect(g.minor).toBe(1);expect(g.works.find(w=>w.id==='goal')!.top_level_confirmed).toBe(true);expect(g.works.find(w=>w.id==='child')!.parent_linked_late).toBe(true);expect(g.works.every(w=>!!w.last_event_at)).toBe(true);expect(g.coverage.entries_skipped?.[0]?.count).toBe(1);expect(g.activity?.some(a=>a.commits===1&&a.commits_linked===1)).toBe(true);
+  const run=async(args:string[])=>exec(process.execPath,[cli,...args,'--root',world.root,'--purpose','dev'],{env:world.env});
   expect((await run(['graph'])).stdout).toContain('Integration goal');
   const json=(await run(['graph','--json'])).stdout;expect(JSON.parse(json).minor).toBe(1);
-  expect(renderGoalMap(JSON.parse(json))).toContain('Integration goal');
-  expect(renderGoalMap(JSON.parse(json))).toContain('History entries skipped <strong>1</strong>');
-  const mixed=JSON.parse(json);mixed.events.push({...mixed.events[0],kind:'future_kind'});expect(renderGoalMap(mixed)).toContain('Unsupported events omitted <strong>1</strong>');
-  const usage=await readUsage(join(world.root,'.kipu/usage.jsonl'));expect(usage.filter(e=>e.tool==='goal_graph')).toHaveLength(2);expect(usage.filter(e=>e.tool==='view')).toHaveLength(0);expect(summarizeUsage(usage)).toMatchObject({total:0,dev_excluded:2});
- });
- it('escapes HTML and script-data in every record position, with no network dependencies',async()=>{
-  const g=await fixture(),attack='</script><img src=x onerror="globalThis.PWNED=1">&\u2028';g.root=attack;g.works[0]!.purpose=attack;g.decisions[0]!.reason=attack;g.events[0]!.reason=attack;
-  g.coverage!.entries_skipped=[{path:'bad.md',reason:'bad history',count:2}];const html=renderGoalMap(g);expect(html).toContain('History entries skipped <strong>2</strong>');expect(html).not.toContain(attack);expect(html.match(/<script>/g)).toHaveLength(1);expect(html.match(/<\/script>/g)).toHaveLength(1);expect(html).toContain('default-src \'none\'');expect(html).not.toMatch(/<script[^>]+src=|<link|@import|url\(https?:\/\//);
-  expect(escapeHtml('<>&"\'')).toBe('&lt;&gt;&amp;&quot;&#39;');expect(scriptJson(attack)).not.toContain('</script>');
+  expect(rowsOf(parseGraph(JSON.parse(json))).some(r=>r.node?.title==='Integration goal')).toBe(true);
+  const usage=await readUsage(join(world.root,'.kipu/usage.jsonl'));expect(usage.filter(e=>e.tool==='goal_graph')).toHaveLength(2);expect(summarizeUsage(usage)).toMatchObject({total:0,dev_excluded:2});
  });
 });

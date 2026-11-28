@@ -1,7 +1,6 @@
-// The goal map for a panel beside the product (a pane beside the Claude chat, an Orca sidebar panel): "the map of
-// this project, unless it has not changed since the version I already show". Every panel asks this one question by
-// running the CLI (`map`) and only draws the answer.
-// How it is drawn is a MapRenderer: the map page for panels with a web view, terminal rows for panels without one.
+// The goal map for a panel beside the agent (the pane beside the Claude chat): "the map of this project, unless it has
+// not changed since the version I already show". A panel asks this one question by running the CLI (`map`) and only
+// draws the answer. How it is drawn is a MapRenderer; the one there is draws terminal rows.
 
 import { createHash } from "node:crypto";
 import { readdir, stat } from "node:fs/promises";
@@ -10,29 +9,19 @@ import { Ledger } from "../core/ledger.ts";
 import { STORE_DIR } from "../name.ts";
 import { layoutGoalMap } from "../view/layout.ts";
 import { parseGraph } from "../view/model.ts";
-import { renderGoalMap } from "../view/render.ts";
 import { type MapRow, type MapWaiting, textGraph } from "../view/text.ts";
 
-export const MAP_FORMATS = ["html", "rows"] as const;
+export const MAP_FORMATS = ["rows"] as const;
 export type MapFormat = (typeof MAP_FORMATS)[number];
 
-export type HtmlMap = { format: "html"; html: string };
 export type RowsMap = { format: "rows"; root: string; lanes: number; rows: MapRow[]; waiting: MapWaiting[] };
 
-export type MapAnswer = { status: "unchanged"; version: string } | ({ status: "ok"; version: string } & (HtmlMap | RowsMap));
+export type MapAnswer = { status: "unchanged"; version: string } | ({ status: "ok"; version: string } & RowsMap);
 
 /** One way to draw the map from the ledger. */
-export interface MapRenderer<T extends HtmlMap | RowsMap = HtmlMap | RowsMap> {
+export interface MapRenderer<T extends RowsMap = RowsMap> {
   readonly format: MapFormat;
   render(ledger: Ledger): Promise<T>;
-}
-
-export class HtmlMapRenderer implements MapRenderer<HtmlMap> {
-  readonly format = "html" as const;
-
-  async render(ledger: Ledger): Promise<HtmlMap> {
-    return { format: "html", html: renderGoalMap(await ledger.goalGraph()) };
-  }
 }
 
 export class RowsMapRenderer implements MapRenderer<RowsMap> {
@@ -56,7 +45,7 @@ export class MapReader {
   readonly #ledger: Ledger;
   readonly #renderers: Map<MapFormat, MapRenderer>;
 
-  constructor(root: string, ledger: Ledger = new Ledger(root), renderers: readonly MapRenderer[] = [new HtmlMapRenderer(), new RowsMapRenderer()]) {
+  constructor(root: string, ledger: Ledger = new Ledger(root), renderers: readonly MapRenderer[] = [new RowsMapRenderer()]) {
     this.#root = root;
     this.#ledger = ledger;
     this.#renderers = new Map(renderers.map((r) => [r.format, r]));

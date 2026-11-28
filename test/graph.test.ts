@@ -858,9 +858,6 @@ describe("compactions: where an agent's context was compacted", () => {
       expect(r.cells[1]!.text).toBe("┄");
       expect(r.cells.slice(2).every((c) => c.text !== "┼")).toBe(true); // "b" was not theirs
     }
-    const page = await new MapReader(root, ledger).read({ format: "html" });
-    if (page.status !== "ok" || page.format !== "html") throw new Error("expected html");
-    expect(page.html).toContain("where an agent’s context was compacted");
   });
 });
 

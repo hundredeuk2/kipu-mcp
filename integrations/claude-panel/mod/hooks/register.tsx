@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { MapCell, MapRow, MapView, MapWaiting } from '../types'
 
 // The goal map of the session's project, beside the chat. The map itself comes from the ledger's own
-// `kipu map` command (rows format): the same layout and labels the map page draws, as rows of cells. It is
+// `kipu map` command (rows format): the map's layout and labels, as rows of cells. It is
 // asked again every few seconds with the last version, so an unchanged ledger costs one directory walk.
 
 const PANE = 'ledger-map'

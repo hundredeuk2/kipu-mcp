@@ -1,4 +1,4 @@
-// The goal map as terminal text: the same layout the browser draws (layoutGoalMap), turned from pixels into cells.
+// The goal map as terminal text: the layout (layoutGoalMap), turned from pixels into cells.
 // One node row per record, newest on top, and a connector row between two node rows where a line turns or where
 // two records of one lane follow each other.
 // Each lane is two cells wide: the lane's own glyph, then a filler that carries a horizontal line to the right.
@@ -55,7 +55,7 @@ export function textGraph(layout:Layout, graph:GoalGraph, copy:typeof viewCopy=v
   };
 
   for(const e of layout.edges){
-    if(e.kind==='supersession')continue; // decision-to-decision arcs: the browser's detail, not the shape
+    if(e.kind==='supersession')continue; // decision-to-decision arcs: a detail, not the shape
     let a={lane:laneOf(e.x1),row:rowOf(e.y1)},b={lane:laneOf(e.x2),row:rowOf(e.y2)};
     if(a.row>b.row)[a,b]=[b,a]; // a on top
     const color=e.kind==='merge'?laneOf(e.x1):laneOf(e.x2);
@@ -80,7 +80,8 @@ export function textGraph(layout:Layout, graph:GoalGraph, copy:typeof viewCopy=v
   for(const n of layout.nodes){
     const work=works.get(n.work);
     const {kind:label,title}=nodeLabel(n,graph,copy);
-    const end=work?.status==='done'?'■':work?.status==='dropped'?'✕':n.current&&(work?.status==='active'||work?.status==='blocked')?'◉':'●';
+    // an active or blocked work that has gone quiet (no record for days, or commits on a later day) is hollow
+    const end=work?.status==='done'?'■':work?.status==='dropped'?'✕':n.current&&(work?.status==='active'||work?.status==='blocked')?(n.uncertain?'○':'◉'):'●';
     const mark=n.kind==='ledger_start'?'◆':n.kind==='work_current'?end:n.uncertain?'○':'●';
     nodeAt.set(rowOf(n.y),{work:n.work,kind:n.kind,label:n.kind==='work_current'&&work?copy.statuses[work.status]:label,title,at:n.at,lane:laneOf(n.x),glyph:mark,head:false});
   }

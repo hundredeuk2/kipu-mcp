@@ -12,49 +12,6 @@ export const graphSchema = z.object({
   compactions:z.array(z.object({at:stamp,client:z.string(),works:z.array(z.string()).optional(),trigger:z.enum(['auto','manual']).nullable(),tokens_before:z.number().nullable(),tokens_after:z.number().nullable()}).passthrough()).optional(),
 }).passthrough();
 export type GoalGraph = z.infer<typeof graphSchema>;
-export type Filter = 'all' | 'active' | 'decisions';
-
-/** Self-contained so the exact same projection runs in the map page and unit tests. */
-export function projectGraph(g:GoalGraph, filter:Filter, expanded:string[], now=Date.now()) {
-  const supported=new Set(['work_created','status_changed','next_changed','parent_changed','decision_recorded','decision_superseded','purpose_changed','replaced_by_changed','top_level_changed']);
-  const works=new Map(g.works.map(w=>[w.id,w]));
-  const decisions=new Map(g.decisions.map(d=>[d.id,d]));
-  const active=new Set<string>();
-  for(const w of g.works.filter(w=>w.status==='active')) {
-    let id:string|undefined=w.id;const seen=new Set<string>();
-    while(id && !seen.has(id)) {seen.add(id);active.add(id);id=works.get(id)?.parent??undefined;}
-  }
-  const visible=new Set(filter==='active'?active:expanded);
-  const rows=g.events.map((e,index)=>({e,index,w:works.get(e.work),d:e.ref?decisions.get(e.ref):undefined})).filter(r=>supported.has(r.e.kind)&&visible.has(r.e.work)&&(filter!=='decisions'||r.e.kind.startsWith('decision_'))).sort((a,b)=>Date.parse(a.e.at)-Date.parse(b.e.at)||a.index-b.index);
-  if(filter!=='active')for(const w of g.works.filter(w=>!visible.has(w.id))){
-    rows.push({e:{at:w.created_at,kind:'folded',work:w.id,ref:null,from:null,to:'',reason:'',client:''},index:-1-g.works.indexOf(w),w,d:undefined});
-  }
-  rows.sort((a,b)=>Date.parse(a.e.at)-Date.parse(b.e.at)||a.index-b.index);
-  // Reuse lanes only when lifetimes do not overlap. No done-to-parent merge is inferred.
-  const lanes=new Map<string,number>(), slots:{start:number;end:number}[][]=[];
-  const pending=new Set(g.works.map(w=>w.id));
-  const times=new Map<string,{start:number;end:number}>();
-  for(const w of g.works) {
-    const events=g.events.filter(e=>supported.has(e.kind)&&e.work===w.id).map(e=>Date.parse(e.at));
-    times.set(w.id,{start:Math.min(Date.parse(w.created_at),...events),end:['done','dropped'].includes(w.status)?Math.max(Date.parse(w.updated_at),...events):Infinity});
-  }
-  function place(id:string,seen:Set<string>) {
-    if(!pending.has(id)||seen.has(id))return;seen.add(id);
-    const w=works.get(id)!;if(w.parent&&works.has(w.parent))place(w.parent,seen);
-    const interval=times.get(id)!;let lane=w.parent&&lanes.has(w.parent)?lanes.get(w.parent)!+1:0;
-    while(slots[lane]?.some(s=>s.start<=interval.end&&interval.start<=s.end))lane++;
-    (slots[lane]??=[]).push(interval);lanes.set(id,lane);pending.delete(id);
-  }
-  for(const w of [...g.works].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)))place(w.id,new Set());
-  const stale=g.works.filter(w=>{
-    if(!['active','blocked'].includes(w.status)||!w.last_event_at)return false;
-    const t=Date.parse(w.last_event_at);
-    // Daily activity cannot locate a commit within the same day: only later days count.
-    return now-t>3*86400000 || !!g.activity?.some(a=>a.commits>0&&a.date>w.last_event_at!.slice(0,10));
-  }).map(w=>w.id);
-  return {rows,defaultExpanded:[...active],stale,lanes:Object.fromEntries(lanes),laneCount:slots.length,ignoredEvents:g.events.filter(e=>!supported.has(e.kind)).length};
-}
-
 export function parseGraph(value:unknown):GoalGraph {
   const g=graphSchema.parse(value);
   if(g.coverage&&'activity_unavailable' in g.coverage){

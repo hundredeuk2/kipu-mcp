@@ -1,5 +1,5 @@
 // The goal map as data: where the work was heading (parent links), where it is now (status, next action),
-// and what changed and why (events). Read-only and independent of any screen: the HTML view, a VS Code
+// and what changed and why (events). Read-only and independent of any screen: the terminal pane, a VS Code
 // panel or a terminal graph all draw from these three lists. Shape = contract v1.1 (docs/tasks/197): v1 plus
 // optional fields that put the gaps and uncertainty in the data (a clean picture of missing records is wrong).
 //

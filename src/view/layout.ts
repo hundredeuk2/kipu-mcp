@@ -1,6 +1,6 @@
 import type { GoalGraph } from './model.ts';
 
-/** Pure geometry shared with the map page. Times are never inferred for missing transitions. */
+/** Pure geometry of the goal map: lanes, rows and lines. Times are never inferred for missing transitions. */
 export function layoutGoalMap(g:GoalGraph, now=Date.now()) {
   // Git-graph proportions: one compact row per record, narrow lanes reused once a branch has ended.
   const ROW=32,LANE=24,LEFT=56;

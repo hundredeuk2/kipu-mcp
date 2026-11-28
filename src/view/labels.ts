@@ -4,8 +4,8 @@ type LabelCopy = { ledgerStart:string; transitionMissing:string; currentRecord:s
 type CompactionCopy = { clients:Record<string,string>; compactTriggers:Record<string,string>; tokens:string };
 
 /**
- * A map row's kind and title. Self-contained like layoutGoalMap: the browser runs this same source (render.ts
- * inlines it), and every other host (the terminal rows in text.ts) imports it, so a row reads the same everywhere.
+ * A map row's kind and title. Every way of drawing the map (now the terminal rows in text.ts) uses it, so a row reads
+ * the same everywhere.
  */
 export function nodeLabel(node:{kind:string;work:string;eventIndex:number|null}, g:GoalGraph, c:LabelCopy) {
   const work=g.works.find(w=>w.id===node.work),event=node.eventIndex===null?null:g.events[node.eventIndex];
@@ -18,7 +18,7 @@ export function nodeLabel(node:{kind:string;work:string;eventIndex:number|null},
   return {kind,title};
 }
 
-/** What a compaction row says after its kind: who, why, how much context was left, and the works its session wrote to ("Claude Code · automatic · 600k → 24k tokens · pay"). Self-contained, inlined like nodeLabel. */
+/** What a compaction row says after its kind: who, why, how much context was left, and the works its session wrote to ("Claude Code · automatic · 600k → 24k tokens · pay"). */
 export function compactionLabel(x:{client:string;works?:string[];trigger:string|null;tokens_before:number|null;tokens_after:number|null}, c:CompactionCopy) {
   const size=(n:number)=>n>=1000?Math.round(n/1000)+'k':String(n);
   const tokens=x.tokens_before!==null&&x.tokens_after!==null?size(x.tokens_before)+' → '+size(x.tokens_after)+' '+c.tokens:'';
