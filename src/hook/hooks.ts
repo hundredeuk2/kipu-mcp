@@ -60,9 +60,10 @@ export class SessionStartHook extends AgentHook {
     }
     const root = resolveRoot(cwd, input.root, input.env);
     if (!root) return "";
+    // the session's start is noted even before there is a record: its first commits are this session's too
+    if (session) await markSessionStart(input.stateDir ?? hookStateDir(input.env), session, new Date()).catch(() => undefined);
     const ledger = new Ledger(root, input.logs ? { logs: input.logs } : {});
     if (!(await ledger.exists())) return "";
-    if (session) await markSessionStart(input.stateDir ?? hookStateDir(input.env), session, new Date()).catch(() => undefined);
     const result = await ledger.resume({});
     await ledger.logUsage("hook_session_start", "hook", result.found ? 1 : 0, true);
     if (!result.found) return "";

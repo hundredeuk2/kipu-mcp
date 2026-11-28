@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { findRepoRoot, NO_REPO_MESSAGE, resolveRoot } from "../../core/index.ts";
-import { CLI_NAME, ENV_ROOT, MCP_SERVER_NAME, PACKAGE_NAME } from "../../name.ts";
+import { CLI_NAME, ENV_ROOT, MCP_SERVER_NAME, PACKAGE_NAME, WORK_TRAILER } from "../../name.ts";
 import { SessionStartHook, StopHook, type AgentHook } from "../../hook/hooks.ts";
 import { UsageError, type CliArgs } from "../args.ts";
 import { CliCommand, type CliIo } from "../command.ts";
@@ -55,9 +55,10 @@ export class MapCommand extends CliCommand {
 export class InitCommand extends CliCommand {
   readonly name = "init";
   readonly usage = [
-    "init [--client claude|codex|all] [--shared] [--dry-run]",
-    "              set this repository up: the agent instructions (CLAUDE.md / AGENTS.md) and the session-start",
-    "              (also after a compaction) and Stop hooks; --shared puts Claude Code's in the committed settings.json",
+    "init [--client claude|codex|all] [--shared] [--with-stop] [--dry-run]",
+    "              set this repository up: the agent instructions (CLAUDE.md / AGENTS.md) and the session-start hook",
+    "              (also after a compaction); --shared puts Claude Code's in the committed settings.json; --with-stop",
+    `              adds the Stop hook, which checks commits that name a work with the ${WORK_TRAILER} trailer`,
   ];
 
   async execute(args: CliArgs, io: CliIo): Promise<number> {
@@ -74,7 +75,7 @@ export class InitCommand extends CliCommand {
     }
     const client = args.one("client") ?? "claude";
     if (client !== "claude" && client !== "codex" && client !== "all") throw new UsageError("init --client accepts claude, codex or all");
-    const setup = new ProjectSetup(root, { client: client as SetupClient, shared: args.has("shared"), path: io.env.PATH ?? io.env.Path, claudeConfig: io.env.CLAUDE_CONFIG_DIR || join(io.env.HOME ?? io.env.USERPROFILE ?? homedir(), ".claude"), platform: process.platform });
+    const setup = new ProjectSetup(root, { client: client as SetupClient, shared: args.has("shared"), path: io.env.PATH ?? io.env.Path, claudeConfig: io.env.CLAUDE_CONFIG_DIR || join(io.env.HOME ?? io.env.USERPROFILE ?? homedir(), ".claude"), platform: process.platform, withStop: args.has("with-stop") });
     let changes;
     try {
       changes = args.has("dry-run") ? setup.plan() : await setup.apply(root);
@@ -88,7 +89,7 @@ export class InitCommand extends CliCommand {
     const server = `npx -y ${PACKAGE_NAME}`;
     const plugin = changes.some((c) => c.plugin)
     if (client !== "codex" && !plugin) lines.push("", `Claude Code: connect the server once if you have not (claude mcp add --transport stdio --scope local ${MCP_SERVER_NAME} -- ${server}); new sessions pick up the hooks.`);
-    if (client !== "claude") lines.push("", `Codex: add the server (codex mcp add ${MCP_SERVER_NAME} -- ${server}) and trust the two hooks in /hooks; Codex skips hooks it has not been told to trust.`);
+    if (client !== "claude") lines.push("", `Codex: add the server (codex mcp add ${MCP_SERVER_NAME} -- ${server}) and trust its hooks in /hooks (in the ChatGPT app: Review hooks); Codex skips hooks it has not been told to trust.`);
     if (setup.cli !== CLI_NAME) lines.push("", `The hooks run ${setup.cli}. Install it once (npm install -g ${PACKAGE_NAME}) so they start without npx resolving the package each time, then run init again: it switches them over.`);
     io.out(`${lines.join("\n")}\n`);
     return 0;

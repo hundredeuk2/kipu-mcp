@@ -3,7 +3,7 @@
 
 /** Change this (and package.json) to rename everything. */
 export const PRODUCT_NAME = "kipu";
-export const VERSION = "0.2.1";
+export const VERSION = "0.2.2";
 
 /** npm package name */
 export const PACKAGE_NAME = "@hundredeuk2/kipu-mcp";
