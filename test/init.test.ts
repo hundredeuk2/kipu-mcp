@@ -42,7 +42,7 @@ describe("init", () => {
     expect(await w.read("CLAUDE.md")).toBe(AGENT_INSTRUCTIONS);
     const settings = JSON.parse(await w.read(".claude/settings.local.json"));
     expect(settings.hooks.SessionStart[0].hooks[0].command).toBe(`${CLI_NAME} hook session-start`);
-    expect(settings.hooks.Stop[0].hooks[0].command).toBe(`${CLI_NAME} hook stop`);
+    expect(settings.hooks.Stop).toBeUndefined(); // the Stop hook is opt-in
     const before = [await w.read("CLAUDE.md"), await w.read(".claude/settings.local.json")];
     const second = await w.run([]);
     expect(second.stdout).toMatch(/unchanged\s+CLAUDE\.md/);
@@ -75,9 +75,9 @@ describe("init", () => {
     const codex = await world();
     const out = (await codex.run(["--client", "codex"])).stdout;
     expect(await codex.read("AGENTS.md")).toBe(AGENT_INSTRUCTIONS);
-    expect(JSON.parse(await codex.read(".codex/hooks.json")).hooks.Stop[0].hooks[0].command).toBe(`${CLI_NAME} hook stop`);
+    expect(JSON.parse(await codex.read(".codex/hooks.json")).hooks.SessionStart[0].hooks[0].command).toBe(`${CLI_NAME} hook session-start`);
     await expect(codex.read("CLAUDE.md")).rejects.toThrow();
-    expect(out).toContain("trust the two hooks in /hooks");
+    expect(out).toContain("trust its hooks in /hooks");
     const both = await world();
     await both.run(["--client", "all", "--shared"]);
     for (const f of ["CLAUDE.md", "AGENTS.md", ".claude/settings.json", ".codex/hooks.json"]) await expect(both.read(f)).resolves.toBeTruthy();
@@ -96,7 +96,7 @@ describe("init", () => {
     const w = await world();
     const out = (await w.run([], { PATH: "/usr/bin:/bin" })).stdout;
     const s = JSON.parse(await w.read(".claude/settings.local.json"));
-    expect(s.hooks.Stop[0].hooks[0].command).toBe(`npx -y --package ${PACKAGE_NAME} ${CLI_NAME} hook stop`);
+    expect(s.hooks.SessionStart[0].hooks[0].command).toBe(`npx -y --package ${PACKAGE_NAME} ${CLI_NAME} hook session-start`);
     expect(out).toContain(`npm install -g ${PACKAGE_NAME}`);
   });
 
@@ -121,8 +121,8 @@ describe("init", () => {
 
   it("once the CLI is installed, a rerun switches the hooks it wrote through npx over to it", async () => {
     const w = await world();
-    await w.run([], { PATH: "/usr/bin:/bin" });
-    const out = (await w.run([])).stdout;
+    await w.run(["--with-stop"], { PATH: "/usr/bin:/bin" });
+    const out = (await w.run(["--with-stop"])).stdout;
     expect(out).toMatch(/now run kipu instead of npx/);
     const s = JSON.parse(await w.read(".claude/settings.local.json"));
     expect([s.hooks.SessionStart, s.hooks.Stop].map((l: Array<{ hooks: Array<{ command: string }> }>) => l.map((e) => e.hooks[0]!.command))).toEqual([[`${CLI_NAME} hook session-start`], [`${CLI_NAME} hook stop`]]);
@@ -132,7 +132,7 @@ describe("init", () => {
     const w = await world();
     const theirs = { hooks: { SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: `${CLI_NAME} hook session-start` }] }], Stop: [{ hooks: [{ type: "command", command: `echo "${CLI_NAME} hook stop"` }] }] } };
     await w.write(".claude/settings.local.json", JSON.stringify(theirs));
-    await w.run([]);
+    await w.run(["--with-stop"]);
     const s = JSON.parse(await w.read(".claude/settings.local.json"));
     expect(s.hooks.SessionStart).toHaveLength(2);
     expect(s.hooks.SessionStart[1]).toEqual({ hooks: [{ type: "command", command: `${CLI_NAME} hook session-start` }] });
@@ -155,7 +155,7 @@ describe("init", () => {
     for (const bad of [{ Stop: { hooks: [{ type: "command", command: "my-check" }] } }, { Stop: ["my-check"] }, { Stop: [{ hooks: "my-check" }] }]) {
       const w = await world();
       await w.write(".claude/settings.local.json", JSON.stringify({ hooks: bad }));
-      await expect(w.run([])).rejects.toMatchObject({ code: 1 });
+      await expect(w.run(["--with-stop"])).rejects.toMatchObject({ code: 1 });
       expect(JSON.parse(await w.read(".claude/settings.local.json"))).toEqual({ hooks: bad });
       await expect(w.read("CLAUDE.md")).rejects.toThrow();
     }
@@ -190,7 +190,7 @@ describe("init", () => {
     expect((await w.run(["--dry-run"])).stdout).toMatch(/plugin \(.*\) is enabled/); // the user's, through CLAUDE_CONFIG_DIR
     await w.write(".claude/settings.local.json", JSON.stringify({ enabledPlugins: { [`${CLI_NAME}@${CLI_NAME}-local`]: false } }));
     const out = (await w.run([])).stdout;
-    expect(out).toMatch(/Claude Code hooks: SessionStart, Stop/);
+    expect(out).toMatch(/Claude Code hooks: SessionStart/);
     expect(out).toContain("claude mcp add");
   });
 
@@ -296,5 +296,28 @@ describe("init", () => {
     await writeFile(join(plugin.config, "settings.json"), JSON.stringify({ enabledPlugins: { [`${CLI_NAME}@${CLI_NAME}-local`]: true } }));
     await plugin.run([]);
     expect(await plugin.read(".git/info/exclude").catch(() => "")).not.toContain("settings.local.json");
+  });
+
+  it("--with-stop adds the Stop hook; a default rerun leaves it", async () => {
+    const w = await world();
+    await w.run(["--with-stop"]);
+    const s = JSON.parse(await w.read(".claude/settings.local.json"));
+    expect(s.hooks.Stop[0].hooks[0].command).toBe(`${CLI_NAME} hook stop`);
+    expect((await w.run([])).stdout).toMatch(/unchanged\s+\.claude\/settings\.local\.json/);
+  });
+
+  it("a package runner's temporary bin folder on PATH is not an installed CLI (npx, pnpm dlx, bunx)", async () => {
+    const w = await world();
+    for (const tmp of [join(w.base, ".npm", "_npx", "a1b2", "node_modules", ".bin"), join(w.base, "pnpm", "dlx-x1", "node_modules", ".bin"), join(w.base, "tmp", "bunx-501-kipu", "node_modules", ".bin")]) {
+      await mkdir(tmp, { recursive: true });
+      await writeFile(join(tmp, CLI_NAME), "#!/bin/sh\n");
+      await chmod(join(tmp, CLI_NAME), 0o755);
+      expect(ProjectSetup.cliCommand(tmp, "darwin"), tmp).toMatch(/^npx /);
+    }
+    // through init, as npx runs it: the hooks name the npx form and the output says how to install
+    const npxBin = join(w.base, ".npm", "_npx", "a1b2", "node_modules", ".bin");
+    const out = (await w.run([], { PATH: `${npxBin}:/usr/bin:/bin` })).stdout;
+    expect(JSON.parse(await w.read(".claude/settings.local.json")).hooks.SessionStart[0].hooks[0].command).toMatch(/^npx -y --package /);
+    expect(out).toContain("npm install -g");
   });
 });

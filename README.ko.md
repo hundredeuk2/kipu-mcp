@@ -19,11 +19,14 @@ AI를 다루다 보면 추천과 결과를 빨리빨리 받아들이느라, 내�
 Node 20 이상. 프로젝트 폴더에서:
 
 ```sh
-claude mcp add --transport stdio --scope local kipu -- npx -y @hundredeuk2/kipu-mcp
-npx -y --package @hundredeuk2/kipu-mcp kipu init
+npm install -g @hundredeuk2/kipu-mcp
+claude mcp add --transport stdio --scope local kipu -- kipu-mcp
+kipu init
 ```
 
-`kipu init`은 에이전트가 kipu를 쓰도록 알려 주고 계속 떠올리게 합니다. `CLAUDE.md`에 아래 안내를 넣고, 세션을 시작할 때와 compact 뒤에 요약을 넣어 주는 훅, 에이전트가 응답을 마치기 전에 이 세션의 커밋이 기록됐는지 점검하는 훅을 설치합니다. 빠진 것만 바꾸고, `--dry-run`이면 바꿀 내용만 보여 주며, `--client codex`나 `all`이면 Codex도 함께 설정합니다.
+`kipu init`은 에이전트가 kipu를 쓰도록 알려 주고 계속 떠올리게 합니다. `CLAUDE.md`에 아래 안내를 넣고, 세션을 시작할 때와 compact 뒤에 요약을 넣어 주는 훅을 설치합니다. 빠진 것만 바꾸고, `--dry-run`이면 바꿀 내용만 보여 주며, `--client codex`나 `all`이면 Codex도 함께 설정합니다. 전역 설치 없이 `npx -y --package @hundredeuk2/kipu-mcp kipu init`으로도 됩니다(이때 훅은 세션마다 npx로 실행됩니다).
+
+그다음 새 세션을 열고 이렇게 말해 보세요. *"지금 하는 일과 다음 할 일을 kipu에 기록하고, 방법을 정하면 이유와 함께 기록해 줘."* 옆 터미널에서 `kipu watch`를 띄우면 지도가 채워지는 것이 보입니다.
 
 Claude 데스크톱 앱의 Code 탭과 ChatGPT 데스크톱 앱의 Codex에서도 로컬 세션으로 쓸 수 있습니다. 각각에서 확인된 기능은 설치 안내에 있습니다. Codex, 데스크톱 앱, 팀과 함께 쓰기, Claude Code 플러그인(세션 시작 요약과 응답을 마치기 전 점검이 함께 설치됨): [docs/install.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md) (영어).
 

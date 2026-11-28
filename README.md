@@ -19,11 +19,14 @@ You accept AI suggestions fast. Hours later you can't say what you decided, why 
 Node 20+. In your project:
 
 ```sh
-claude mcp add --transport stdio --scope local kipu -- npx -y @hundredeuk2/kipu-mcp
-npx -y --package @hundredeuk2/kipu-mcp kipu init
+npm install -g @hundredeuk2/kipu-mcp
+claude mcp add --transport stdio --scope local kipu -- kipu-mcp
+kipu init
 ```
 
-`kipu init` tells your agent to use it and keeps it in front of the agent: it adds the block below to `CLAUDE.md`, and hooks that put a summary in front of the agent when a session starts, and again after a compaction, and check, before the agent stops, that this session's commits are recorded. It changes only what is missing; `--dry-run` shows what it would do, `--client codex` or `all` sets Codex up too.
+`kipu init` tells your agent to use it and keeps it in front of the agent: it adds the block below to `CLAUDE.md`, and a hook that puts a summary in front of the agent when a session starts, and again after a compaction. It changes only what is missing; `--dry-run` shows what it would do, `--client codex` or `all` sets Codex up too. Without the global install, `npx -y --package @hundredeuk2/kipu-mcp kipu init` works as well (the hook then starts through npx each session).
+
+Then start a new session and ask: *"Record what we're working on and the next step in kipu; when we choose an approach, record it with the reason."* Run `kipu watch` in a terminal beside it to watch the map fill in.
 
 It also runs in local sessions of the Claude desktop app's Code tab and of Codex in the ChatGPT desktop app; what was checked in each is in the install guide. Codex, the desktop apps, sharing it with your team, and the Claude Code plugin: [docs/install.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md).
 

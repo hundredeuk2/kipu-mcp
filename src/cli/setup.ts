@@ -110,13 +110,19 @@ export class HooksStep extends SetupStep {
 
   readonly #also: string[];
 
-  /** `also`: other hook files of the same client whose hooks count as already there (read only) */
-  constructor(root: string, file: string, cli: string, label: string, also: string[] = []) {
+  readonly #events: ReadonlyArray<readonly ["SessionStart" | "Stop", string]>;
+
+  /**
+   * `also`: other hook files of the same client whose hooks count as already there (read only);
+   * `withStop`: the Stop hook too (it checks commits that name a work with the work trailer)
+   */
+  constructor(root: string, file: string, cli: string, label: string, also: string[] = [], withStop = false) {
     super(root);
     this.#file = file;
     this.#cli = cli;
     this.#label = label;
     this.#also = also;
+    this.#events = withStop ? [["SessionStart", "session-start"], ["Stop", "stop"]] : [["SessionStart", "session-start"]];
   }
 
   /** The hooks another file of the client has for an event; nothing when it is missing or unreadable. */
@@ -147,7 +153,7 @@ export class HooksStep extends SetupStep {
     const hooks: Record<string, HookEntry[]> = { ...(data.hooks ?? {}) };
     const added: string[] = [];
     const upgraded: string[] = [];
-    for (const [event, sub] of [["SessionStart", "session-start"], ["Stop", "stop"]] as const) {
+    for (const [event, sub] of this.#events) {
       if (hooks[event] !== undefined && !Array.isArray(hooks[event])) throw new SetupError(`${this.#file}: "hooks.${event}" is not a list; fix it, then run init again`);
       const list = hooks[event] ?? [];
       if (list.some((e) => !e || typeof e !== "object" || Array.isArray(e) || (e.hooks !== undefined && !Array.isArray(e.hooks)))) throw new SetupError(`${this.#file}: an entry in "hooks.${event}" is not an object with a "hooks" list; fix it, then run init again`);
@@ -229,8 +235,8 @@ export class ClaudeHooksStep extends HooksStep {
   readonly #file: string;
 
   /** `settings`: the files that may enable the plugin, weakest first */
-  constructor(root: string, file: string, cli: string, settings: string[], also: string[]) {
-    super(root, file, cli, "Claude Code", also);
+  constructor(root: string, file: string, cli: string, settings: string[], also: string[], withStop = false) {
+    super(root, file, cli, "Claude Code", also, withStop);
     this.#file = file;
     this.#settings = settings;
   }
@@ -315,6 +321,8 @@ export interface SetupOptions {
   claudeConfig: string | undefined;
   /** process.platform: which file names an installed CLI has */
   platform: NodeJS.Platform;
+  /** the Stop hook too (off by default: it acts only on commits with the work trailer) */
+  withStop?: boolean;
 }
 
 /** The steps for a repository: instructions and hooks for each client asked for. */
@@ -328,19 +336,21 @@ export class ProjectSetup {
     const codex = opts.client !== "claude";
     this.#steps = [
       ...(claude ? [new InstructionsStep(root, "CLAUDE.md"), ProjectSetup.#claudeHooks(root, opts, this.cli), ...(opts.shared ? [] : [new LocalIgnoreStep(root, join(".claude", "settings.local.json"))])] : []),
-      ...(codex ? [new InstructionsStep(root, "AGENTS.md"), new HooksStep(root, join(".codex", "hooks.json"), this.cli, "Codex")] : []),
+      ...(codex ? [new InstructionsStep(root, "AGENTS.md"), new HooksStep(root, join(".codex", "hooks.json"), this.cli, "Codex", [], opts.withStop ?? false)] : []),
     ];
   }
 
   static #claudeHooks(root: string, opts: SetupOptions, cli: string): ClaudeHooksStep {
     const [mine, other] = opts.shared ? ["settings.json", "settings.local.json"] : ["settings.local.json", "settings.json"];
     const settings = [...(opts.claudeConfig ? [join(opts.claudeConfig, "settings.json")] : []), join(root, ".claude", "settings.json"), join(root, ".claude", "settings.local.json")];
-    return new ClaudeHooksStep(root, join(".claude", mine), cli, settings, [join(".claude", other)]);
+    return new ClaudeHooksStep(root, join(".claude", mine), cli, settings, [join(".claude", other)], opts.withStop ?? false);
   }
 
   /** The installed CLI when it is on PATH (hooks run often: no download each time), else npx. */
   static cliCommand(path: string | undefined, platform: NodeJS.Platform): string {
     const windows = platform === "win32";
+    // a package runner's own bin folder (npx, pnpm dlx, bunx) is gone once init returns: hooks cannot run from it
+    const temporary = (dir: string) => /[\\/](_npx|\.bun[\\/]install[\\/]cache)[\\/]|[\\/]dlx-[^\\/]+[\\/]|[\\/]bunx-[^\\/]+[\\/]/.test(`${dir}/`);
     const names = windows ? [`${CLI_NAME}.cmd`, `${CLI_NAME}.exe`, `${CLI_NAME}.ps1`] : [CLI_NAME];
     const runnable = (file: string) => {
       try {
@@ -351,7 +361,7 @@ export class ProjectSetup {
         return false;
       }
     };
-    const installed = (path ?? "").split(windows ? ";" : delimiter).some((dir) => dir && names.some((n) => runnable(join(dir, n))));
+    const installed = (path ?? "").split(windows ? ";" : delimiter).some((dir) => dir && !temporary(dir) && names.some((n) => runnable(join(dir, n))));
     return installed ? CLI_NAME : HooksStep.NPX;
   }
 

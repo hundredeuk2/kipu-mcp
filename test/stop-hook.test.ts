@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import { readWorkCommits } from "../src/core/activity.ts";
 import { FreshnessPolicy } from "../src/core/freshness.ts";
 import { Ledger } from "../src/core/ledger.ts";
-import { markSessionStart } from "../src/hook/state.ts";
-import { StopHook } from "../src/hook/hooks.ts";
+import { markSessionStart, readSessionState } from "../src/hook/state.ts";
+import { SessionStartHook, StopHook } from "../src/hook/hooks.ts";
 import { STORE_DIR } from "../src/name.ts";
 import { PKG_DIR } from "./helpers.ts";
 
@@ -137,3 +137,17 @@ describe("Stop hook: commits in this session whose work the ledger does not refl
     expect(hook("stop", {})).toBe("");
   });
 });
+
+describe("Session-start hook and the Stop check", () => {
+  it("notes the session's start even before the repository has a record, so its first commits count", async () => {
+    const base = await realpath(await mkdtemp(join(tmpdir(), "kipu-first-")));
+    const root = join(base, "repo");
+    await mkdir(root);
+    execFileSync("git", ["init", "-q"], { cwd: root, env: GIT_ENV });
+    const state = join(base, "state");
+    const out = await new SessionStartHook().run({ stdin: JSON.stringify({ cwd: root, session_id: "first" }), cwd: "/", logs: { claudeDir: join(base, "none"), codexDir: join(base, "none") }, stateDir: state });
+    expect(out).toBe(""); // nothing to summarize yet
+    expect(await readSessionState(state, "first")).toBeTruthy();
+  });
+});
+

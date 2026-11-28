@@ -44,7 +44,7 @@ An agent does the same through MCP:
 | — | `graph [--json]` | the goal map as a tree, or as the graph model |
 | — | `watch [--once] [--no-color]` | the goal map on this terminal, kept current; Enter opens a record ([goal-map.md](goal-map.md#in-a-terminal-kipu-watch)) |
 | — | `map` | the map for a panel beside your agent, as one JSON line |
-| — | `init [--client claude\|codex\|all] [--shared] [--dry-run]` | set the repository up: the agent instructions and the session-start and Stop hooks ([install.md](install.md#set-the-repository-up-kipu-init)) |
+| — | `init [--client claude\|codex\|all] [--shared] [--with-stop] [--dry-run]` | set the repository up: the agent instructions and the session-start hook (`--with-stop`: the Stop hook too) ([install.md](install.md#set-the-repository-up-kipu-init)) |
 | — | `doctor [--fix]` | malformed files, half-finished supersedes, broken seals, stale locks, unusable settings |
 | — | `stats` | how often each tool and hook ran (`.kipu/usage.jsonl`, no content) |
 | — | `hook session-start`, `hook stop` | the [hooks](hooks.md) |
