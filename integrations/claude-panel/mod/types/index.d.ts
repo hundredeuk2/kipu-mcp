@@ -25,7 +25,7 @@ export type MapWaiting = { work: string; ask: string; lane: number | null }
 
 /** What `kipu map --format rows` printed for the session's project, or why there is no map. */
 /** The record opened from a row: `kipu show <ref>` as lines, or why it could not be read. */
-export type Detail = { status: 'closed' } | { status: 'open'; ref: string; lines: string[] }
+export type Detail = { status: 'closed' } | { status: 'open'; ref: string; lane: number | null; lines: string[] }
 
 export type MapView =
   | { status: 'ok'; root: string; rows: MapRow[]; waiting: MapWaiting[]; readAt: number }

@@ -6,7 +6,8 @@ import type { Detail, MapCell, MapRow, MapView, MapWaiting } from '../types'
 // The goal map of the session's project, beside the chat. The map itself comes from the ledger's own
 // `kipu map` command (rows format): the map's layout and labels, as rows of cells. It is
 // asked again every few seconds with the last version, so an unchanged ledger costs one directory walk. A row is a
-// button: Enter (or a click) on it opens that record in full above the map, as `kipu show` prints it.
+// button: Enter (or a click) on it opens that record in full in a framed box above the map, as `kipu show` prints it;
+// Enter on the same row again, or x, closes it.
 
 const PANE = 'ledger-map'
 const TITLE = 'Goal map'
@@ -21,7 +22,7 @@ const PALETTE = ['#4c8dff', '#e0529c', '#3fb950', '#f0883e', '#a371f7', '#2bb5b5
 const view = atom({ plugin: 'ledger-map', key: 'view' } as const, { status: 'none', reason: 'Reading the ledger…' } as MapView, { shape: 'view-2' })
 const folded = atom({ plugin: 'ledger-map', key: 'folded' } as const, true)
 const offset = atom({ plugin: 'ledger-map', key: 'offset' } as const, 0)
-const detail = atom({ plugin: 'ledger-map', key: 'detail' } as const, { status: 'closed' } as Detail, { shape: 'detail-1' })
+const detail = atom({ plugin: 'ledger-map', key: 'detail' } as const, { status: 'closed' } as Detail, { shape: 'detail-2' })
 /** the first line of the opened record shown, paged with n/p */
 const detailStart = atom({ plugin: 'ledger-map', key: 'detailStart' } as const, 0)
 
@@ -131,7 +132,10 @@ function closeDetail($: EngineInterface) {
 }
 
 /** Open one record above the map: what `kipu show <ref>` prints, or why it could not be read. The last row opened wins. */
-async function openDetail($: EngineInterface, ref: string, kind: 'decision' | 'work' | undefined) {
+async function openDetail($: EngineInterface, ref: string, kind: 'decision' | 'work' | undefined, lane: number | null) {
+  // Enter on the row that is open puts it away: back to the map alone
+  const now = await read($, detail)
+  if (now.status === 'open' && now.ref === ref) return closeDetail($)
   const seq = ++detailSeq
   try {
     const cwd = await $.session.cwd()
@@ -141,9 +145,9 @@ async function openDetail($: EngineInterface, ref: string, kind: 'decision' | 'w
     const out = ran.exitCode === 0 ? ran.stdout : ran.stderr || `exit ${ran.exitCode}`
     if (seq !== detailSeq) return
     await update($, detailStart, () => 0)
-    await update($, detail, () => ({ status: 'open', ref, lines: out.trimEnd().split('\n') }))
+    await update($, detail, () => ({ status: 'open', ref, lane, lines: out.trimEnd().split('\n') }))
   } catch (error) {
-    if (seq === detailSeq) await update($, detail, () => ({ status: 'open', ref, lines: [`Could not open ${ref}: ${String(error).slice(0, 200)}`] }))
+    if (seq === detailSeq) await update($, detail, () => ({ status: 'open', ref, lane, lines: [`Could not open ${ref}: ${String(error).slice(0, 200)}`] }))
   }
 }
 
@@ -218,14 +222,15 @@ export const register: Register = on => {
     const paneColumns = e.props.bodyColumns ?? e.viewport?.columns ?? 80
     // an opened record takes up to half the pane and pages with n/p, counted in screen rows: long lines are cut into
     // rows that fit the width first, so one long line spans pages rather than overflowing one
-    const all = opened.status === 'open' ? wrapRows(opened.lines, paneColumns) : []
-    const window = Math.max(4, Math.floor((paneRows - 6) / 2))
+    // inside a rounded frame with one cell of padding: four cells narrower; frame, header and a gap take four rows
+    const all = opened.status === 'open' ? wrapRows(opened.lines, paneColumns - 4) : []
+    const window = Math.max(4, Math.floor((paneRows - 6) / 2) - 3)
     const from = Math.min(await read($, detailStart), Math.max(0, all.length - window))
     const lines = all.slice(from, from + window)
     // Folded: next-action changes stay in the work's own line; the map keeps creation, decisions, state and links.
     const rows = visibleRows(map.rows, isFolded)
     // what the person has to answer stays on top, whatever page of the map is shown
-    const room = Math.max(3, paneRows - 3 - (map.waiting.length ? map.waiting.length + 1 : 0) - (lines.length ? lines.length + 1 : 0))
+    const room = Math.max(3, paneRows - 3 - (map.waiting.length ? map.waiting.length + 1 : 0) - (opened.status === 'open' ? lines.length + 4 : 0))
     const start = Math.min(await read($, offset), Math.max(0, rows.length - room))
     const shown = rows.slice(start, start + room)
     const hidden = isFolded ? map.rows.filter(r => r.node?.kind === 'next_changed').length : 0
@@ -240,16 +245,16 @@ export const register: Register = on => {
           {start + room < rows.length && <Button key="older" hotkey="j" label={`▼ older (${rows.length - start - room})`} onPress={() => update($, offset, o => o + room)} />}
         </Box>
         {opened.status === 'open' && (
-          <Box flexDirection="column">
+          <Box flexDirection="column" borderStyle="round" borderColor={laneColor(opened.lane)} paddingX={1} marginBottom={1}>
             <Box>
-              <Text weight="bold">{opened.ref} </Text>
-              <Button key="close" hotkey="x" label="close" onPress={() => closeDetail($)} />
-              {all.length > window && <Text dimColor>{` lines ${from + 1}–${from + lines.length} of ${all.length} `}</Text>}
-              {from > 0 && <Button key="detail-prev" hotkey="p" label="▲ prev" onPress={() => update($, detailStart, s => Math.max(0, s - window))} />}
-              {from + window < all.length && <Button key="detail-next" hotkey="n" label="▼ next" onPress={() => update($, detailStart, s => s + window)} />}
+              <Button key="close" hotkey="x" plain label="close" onPress={() => closeDetail($)} />
+              <Text dimColor>{'  (Enter on the row again closes it)'}</Text>
+              {all.length > window && <Text dimColor>{`  lines ${from + 1}–${from + lines.length} of ${all.length} `}</Text>}
+              {from > 0 && <Button key="detail-prev" hotkey="p" plain label="prev" onPress={() => update($, detailStart, s => Math.max(0, s - window))} />}
+              {from + window < all.length && <Button key="detail-next" hotkey="n" plain label="next" onPress={() => update($, detailStart, s => s + window)} />}
             </Box>
             {lines.map((line, i) => (
-              <Text key={`d${from + i}`} wrap="truncate-end">
+              <Text key={`d${from + i}`} wrap="truncate-end" weight={from + i === 0 ? 'bold' : undefined}>
                 {line}
               </Text>
             ))}
@@ -288,10 +293,13 @@ export const register: Register = on => {
             </Text>
           )
           const ref = row.node?.ref
+          // the row whose record is open is marked, so the box above says which point it is
+          const isOpen = !!ref && opened.status === 'open' && opened.ref === ref
           return (
             <Box key={`r${start + i}`}>
               {ref ? (
-                <Button key={`row:${start + i}`} plain onPress={() => openDetail($, ref, row.node?.refKind)}>
+                <Button key={`row:${start + i}`} plain onPress={() => openDetail($, ref, row.node?.refKind, row.node?.lane ?? null)}>
+                  {isOpen ? <Text weight="bold">▸ </Text> : null}
                   {line}
                 </Button>
               ) : (

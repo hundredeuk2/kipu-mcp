@@ -115,7 +115,7 @@ test('Enter on a row opens that record above the map, as `kipu show` prints it, 
     runs.push([...e.argv])
     const ok = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
     if (e.argv[1] === '--help') return ok('kipu')
-    if (e.argv[1] === 'show' && e.argv[2] === 'wide') return ok(`chain        ${'A'.repeat(1900)}END`) // one logical line, 24 rows at 80 cells
+    if (e.argv[1] === 'show' && e.argv[2] === 'wide') return ok(`chain        ${'A'.repeat(1900)}END`) // one logical line, 26 rows at the 76 cells inside the frame
     if (e.argv[1] === 'show') return ok(e.argv[2] === 'long' ? Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n') : 'cart · work active\npurpose      장바구니\nnext         결제 연동\n')
     return ok(JSON.stringify(map))
   })
@@ -127,7 +127,14 @@ test('Enter on a row opens that record above the map, as `kipu show` prints it, 
   await ui.press({ key: 'row:0' })
   expect(runs).toContainEqual(['kipu', 'show', 'cart'])
   expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^▸ $/ })).toBeTruthy() // the open row is marked
   await ui.press({ key: 'close' })
+  expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeFalsy()
+  expect(await ui.find({ type: 'Text', text: /^▸ $/ })).toBeFalsy()
+  // Enter on the open row again puts it away too: back to the map alone
+  await ui.press({ key: 'row:0' })
+  expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeTruthy()
+  await ui.press({ key: 'row:0' })
   expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeFalsy()
   // a long record pages: the first window, then n shows the rest, and the kind travels with the id
   map.rows[1]!.node!.ref = 'long'
@@ -137,7 +144,8 @@ test('Enter on a row opens that record above the map, as `kipu show` prints it, 
   expect(runs).toContainEqual(['kipu', 'show', 'long', '--kind', 'work'])
   expect(await ui.find({ type: 'Text', text: /^line 0$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /^line 19$/ })).toBeFalsy()
-  expect(await ui.find({ type: 'Text', text: /lines 1–12 of 20/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /lines 1–9 of 20/ })).toBeTruthy()
+  await ui.press({ key: 'detail-next' })
   await ui.press({ key: 'detail-next' })
   expect(await ui.find({ type: 'Text', text: /^line 19$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /^line 0$/ })).toBeFalsy()
@@ -145,8 +153,9 @@ test('Enter on a row opens that record above the map, as `kipu show` prints it, 
   map.rows[1]!.node!.ref = 'wide'
   await $.command.run({ command: 'goal-map' })
   await ui.press({ key: 'row:1' })
-  expect(await ui.find({ type: 'Text', text: /lines 1–12 of 24/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /lines 1–9 of 26/ })).toBeTruthy() // 76 cells inside the frame
   expect(await ui.find({ type: 'Text', text: /END$/ })).toBeFalsy()
+  await ui.press({ key: 'detail-next' })
   await ui.press({ key: 'detail-next' })
   expect(await ui.find({ type: 'Text', text: /END$/ })).toBeTruthy()
   await ui.unmount()
