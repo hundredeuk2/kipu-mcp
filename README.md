@@ -24,7 +24,7 @@ claude mcp add --transport stdio --scope local kipu -- kipu-mcp
 kipu init
 ```
 
-`kipu init` tells your agent to use it and keeps it in front of the agent: it adds the block below to `CLAUDE.md`, and a hook that puts a summary in front of the agent when a session starts, and again after a compaction. It changes only what is missing; `--dry-run` shows what it would do, `--client codex` or `all` sets Codex up too. Without the global install, `npx -y --package @hundredeuk2/kipu-mcp kipu init` works as well (the hook then starts through npx each session).
+`kipu init` tells your agent to use it and keeps it in front of the agent: it adds the block below to `CLAUDE.md`, and a hook that puts a summary in front of the agent when a session starts, and again after a compaction. It changes only what is missing; `--dry-run` shows what it would do, `--client codex` or `all` sets Codex up too. Without the global install, use the npx forms: `claude mcp add --transport stdio --scope local kipu -- npx -y @hundredeuk2/kipu-mcp`, `npx -y --package @hundredeuk2/kipu-mcp kipu init`, and `npx -y --package @hundredeuk2/kipu-mcp kipu watch` (the hook then starts through npx each session).
 
 Then start a new session and ask: *"Record what we're working on and the next step in kipu; when we choose an approach, record it with the reason."* Run `kipu watch` in a terminal beside it to watch the map fill in.
 

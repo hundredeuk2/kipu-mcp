@@ -153,24 +153,38 @@ export class HooksStep extends SetupStep {
     const hooks: Record<string, HookEntry[]> = { ...(data.hooks ?? {}) };
     const added: string[] = [];
     const upgraded: string[] = [];
-    for (const [event, sub] of this.#events) {
-      if (hooks[event] !== undefined && !Array.isArray(hooks[event])) throw new SetupError(`${this.#file}: "hooks.${event}" is not a list; fix it, then run init again`);
+    const wanted = new Set(this.#events.map(([event]) => event));
+    // both events are looked at: a hook this command wrote is switched to the form that runs here even when it is not
+    // asked for again (a Stop hook from an earlier init), but only the asked-for events are added
+    for (const [event, sub] of [["SessionStart", "session-start"], ["Stop", "stop"]] as const) {
+      if (!wanted.has(event) && hooks[event] === undefined) continue;
+      if (hooks[event] !== undefined && !Array.isArray(hooks[event])) {
+        if (!wanted.has(event)) continue;
+        throw new SetupError(`${this.#file}: "hooks.${event}" is not a list; fix it, then run init again`);
+      }
       const list = hooks[event] ?? [];
-      if (list.some((e) => !e || typeof e !== "object" || Array.isArray(e) || (e.hooks !== undefined && !Array.isArray(e.hooks)))) throw new SetupError(`${this.#file}: an entry in "hooks.${event}" is not an object with a "hooks" list; fix it, then run init again`);
-      const viaNpx = `${HooksStep.NPX} hook ${sub}`;
+      if (list.some((e) => !e || typeof e !== "object" || Array.isArray(e) || (e.hooks !== undefined && !Array.isArray(e.hooks)))) {
+        if (!wanted.has(event)) continue;
+        throw new SetupError(`${this.#file}: an entry in "hooks.${event}" is not an object with a "hooks" list; fix it, then run init again`);
+      }
       const mine = `${this.#cli} hook ${sub}`;
+      // the two forms this command writes: whichever is not the one that runs here is switched to it — the npx form
+      // once the CLI is installed, the bare name when it is not (an init through npx before 0.2.2 wrote that)
+      const other = this.#cli === HooksStep.NPX ? `${CLI_NAME} hook ${sub}` : `${HooksStep.NPX} hook ${sub}`;
       let entries = list;
-      if (mine !== viaNpx && list.some((e) => e.hooks?.some((h) => h?.command === viaNpx))) {
-        entries = list.map((e) => (e.hooks?.some((h) => h?.command === viaNpx) ? { ...e, hooks: e.hooks.map((h) => (h?.command === viaNpx ? { ...h, command: mine } : h)) } : e));
+      if (list.some((e) => e.hooks?.some((h) => h?.command === other))) {
+        entries = list.map((e) => (e.hooks?.some((h) => h?.command === other) ? { ...e, hooks: e.hooks.map((h) => (h?.command === other ? { ...h, command: mine } : h)) } : e));
         hooks[event] = entries;
         upgraded.push(event);
       }
+      if (!wanted.has(event)) continue;
       if (HooksStep.covers([...entries, ...this.#elsewhere(event)], event, sub)) continue;
       hooks[event] = [...entries, { hooks: [{ type: "command", command: mine }] }];
       added.push(event);
     }
     if (!added.length && !upgraded.length) return { path: this.#file, action: "unchanged", note: `${this.#label} hooks already there` };
-    const note = [added.length ? `${this.#label} hooks: ${added.join(", ")}` : "", upgraded.length ? `${upgraded.join(", ")} now run ${this.#cli} instead of npx` : ""].filter(Boolean).join("; ");
+    const switched = this.#cli === HooksStep.NPX ? `${upgraded.join(", ")} now run through npx (${CLI_NAME} is not installed)` : `${upgraded.join(", ")} now run ${this.#cli} instead of npx`;
+    const note = [added.length ? `${this.#label} hooks: ${added.join(", ")}` : "", upgraded.length ? switched : ""].filter(Boolean).join("; ");
     return { path: this.#file, action: now === null ? "create" : "update", content: `${JSON.stringify({ ...data, hooks }, null, 2)}\n`, note };
   }
 

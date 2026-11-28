@@ -4,7 +4,7 @@
 
 Fixes for a first run from npm, found by trying it as a newcomer.
 
-- **`kipu init` run through npx wrote hooks that could not run.** npx puts its temporary copy of `kipu` on PATH, and init took that copy for an installed CLI. The session-start hook then failed with "command not found" in every later session. Init now ignores a package runner's temporary folder (npx, pnpm dlx, bunx), so the hooks start through npx when `kipu` is not installed.
+- **`kipu init` run through npx wrote hooks that could not run.** npx puts its temporary copy of `kipu` on PATH, and init took that copy for an installed CLI. The session-start hook then failed with "command not found" in every later session. Init now ignores a package runner's temporary folder (npx, pnpm dlx, bunx), so the hooks start through npx when `kipu` is not installed. Running `kipu init` again repairs a setup already affected: without `kipu` installed, the bare `kipu hook …` commands init wrote (Stop too, if it was there) switch to the npx form.
 - **The Stop hook is opt-in: `kipu init --with-stop`.** It checks only commits that carry the `Kipu-Work` trailer. Nothing told the agent to write that trailer, so by default it checked nothing on every turn. Hooks already installed stay as they are.
 - The session-start hook notes the session's start even before the repository has a record, so the Stop check (when on) covers a first session's commits.
 - README: install the CLI globally first (`npm install -g`, then `claude mcp add … kipu-mcp`, then `kipu init`), the npx form as the alternative, and a first prompt to try with `kipu watch` beside it.

@@ -320,4 +320,22 @@ describe("init", () => {
     expect(JSON.parse(await w.read(".claude/settings.local.json")).hooks.SessionStart[0].hooks[0].command).toMatch(/^npx -y --package /);
     expect(out).toContain("npm install -g");
   });
+
+  it("upgrading an init made through npx before 0.2.2: without the CLI installed, its bare hooks switch to npx (Stop too, if it was there)", async () => {
+    for (const [client, file] of [["claude", ".claude/settings.local.json"], ["codex", ".codex/hooks.json"]] as const) {
+      const w = await world();
+      const bare = { permissions: { allow: ["Bash(ls)"] }, hooks: { SessionStart: [{ hooks: [{ type: "command", command: `${CLI_NAME} hook session-start` }] }], Stop: [{ hooks: [{ type: "command", command: `${CLI_NAME} hook stop` }] }, { hooks: [{ type: "command", command: "my-check" }] }] } };
+      await w.write(file, JSON.stringify(bare));
+      const out = (await w.run(["--client", client], { PATH: "/usr/bin:/bin" })).stdout;
+      expect(out).toMatch(/SessionStart, Stop now run through npx/);
+      const s = JSON.parse(await w.read(file));
+      expect(s.hooks.SessionStart[0].hooks[0].command).toBe(`${HooksStep.NPX} hook session-start`);
+      expect(s.hooks.Stop.map((e: { hooks: Array<{ command: string }> }) => e.hooks[0]!.command)).toEqual([`${HooksStep.NPX} hook stop`, "my-check"]);
+      expect(s.permissions).toEqual(bare.permissions);
+      // a rerun changes nothing; a later global install switches them to the installed CLI
+      expect((await w.run(["--client", client], { PATH: "/usr/bin:/bin" })).stdout).toMatch(/hooks already there/);
+      await w.run(["--client", client]);
+      expect(JSON.parse(await w.read(file)).hooks.Stop[0].hooks[0].command).toBe(`${CLI_NAME} hook stop`);
+    }
+  });
 });
