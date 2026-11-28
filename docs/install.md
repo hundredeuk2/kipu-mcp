@@ -70,6 +70,22 @@ If the server is already registered with `claude mcp add`, remove that registrat
 
 Worktrees of a repository share the main checkout's `.kipu/` (worktrees of a bare repository keep separate records). `KIPU_ROOT` overrides where the record is. Outside a repository the tools answer `no_repo` and write nothing. Copies of these configs are in `examples/`.
 
-## Then tell your agent
+## Set the repository up: `kipu init`
 
-Installing the server does not make an agent use it. Add the instructions block from the [README](../README.md#tell-your-agent) (also `examples/AGENTS-snippet.md`) to your project's `CLAUDE.md` or `AGENTS.md`.
+Installing the server does not make an agent use it. In your project, `kipu init` (or `npx -y --package @hundredeuk2/kipu-mcp kipu init`) writes what is missing and leaves the rest as it is:
+
+- the instructions block (the README's [Tell your agent](../README.md#tell-your-agent), also `examples/AGENTS-snippet.md`) in `CLAUDE.md`, and with `--client codex` or `all` in `AGENTS.md`;
+- Claude Code's session-start hook and Stop hook in `.claude/settings.local.json` (personal, unless that file is committed), or with `--shared` in `.claude/settings.json` (committed with the repository). The session-start hook has no matcher, so it also runs after a compaction (whether Claude Code shows its text again then: [hooks.md](hooks.md));
+- with `--client codex` or `all`, both hooks in `.codex/hooks.json` — trust them in `/hooks`.
+
+Connecting the MCP server stays a separate step (`claude mcp add` / `codex mcp add`, above); init prints the command. To do it by hand instead, add the instructions block to `CLAUDE.md` or `AGENTS.md` and the hooks from [hooks.md](hooks.md).
+
+What it leaves alone, and when it stops:
+
+- Other settings and hooks stay. The file is rewritten as JSON with two-space indentation; a file with comments or broken JSON, or a `hooks` value that is not the documented shape, is reported and nothing is written.
+- A hook already there is not added again, in either Claude Code settings file — when it is written in a layout known to run it: `kipu hook <name>` (or a path to `kipu`), `node <checkout>/dist/cli/main.js hook <name>`, `npx -y --package @hundredeuk2/kipu-mcp kipu hook <name>`, or the plugin's `node <…>/hooks/run.mjs <name>`, with nothing after. Any other command is left alone and the hook is added beside it. Session-start hooks must cover both a new session and a compaction: a matcher counts for the sources it matches whole (`startup|compact`, or none).
+- When the plugin is enabled where the project runs (user settings, then the project's, then its local ones, as Claude Code reads them; the user settings come from `CLAUDE_CONFIG_DIR` when set), the Claude Code hooks are left to it.
+- A link (the file or a folder above it) that leads out of the repository, or to nothing, is refused. In a linked worktree, init sets up that worktree.
+- The hooks run `kipu` when it is installed on your PATH, else `npx -y --package @hundredeuk2/kipu-mcp kipu …`, which resolves the package at every session start. After `npm install -g @hundredeuk2/kipu-mcp`, run init again: it switches the hooks it wrote over to `kipu`.
+
+`--dry-run` shows the changes without making them; running init again changes nothing.

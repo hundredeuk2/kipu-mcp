@@ -1,10 +1,15 @@
 // Commands for the hosts around the ledger: the agent hooks and the map a panel polls.
 // None of them fails because there is no repository where a ledger command would.
 
-import { resolveRoot } from "../../core/index.ts";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { findRepoRoot, NO_REPO_MESSAGE, resolveRoot } from "../../core/index.ts";
+import { CLI_NAME, ENV_ROOT, MCP_SERVER_NAME, PACKAGE_NAME } from "../../name.ts";
 import { SessionStartHook, StopHook, type AgentHook } from "../../hook/hooks.ts";
 import { UsageError, type CliArgs } from "../args.ts";
 import { CliCommand, type CliIo } from "../command.ts";
+import { ProjectSetup, SetupError, type SetupClient } from "../setup.ts";
 
 export class HookCommand extends CliCommand {
   readonly name = "hook";
@@ -43,6 +48,49 @@ export class MapCommand extends CliCommand {
     const since = args.one("since");
     const answer = root ? await new MapReader(root).read({ format: format as (typeof MAP_FORMATS)[number], ...(since ? { since } : {}) }) : { status: "no_project" };
     io.out(`${JSON.stringify(answer)}\n`);
+    return 0;
+  }
+}
+
+export class InitCommand extends CliCommand {
+  readonly name = "init";
+  readonly usage = [
+    "init [--client claude|codex|all] [--shared] [--dry-run]",
+    "              set this repository up: the agent instructions (CLAUDE.md / AGENTS.md) and the session-start",
+    "              (also after a compaction) and Stop hooks; --shared puts Claude Code's in the committed settings.json",
+  ];
+
+  async execute(args: CliArgs, io: CliIo): Promise<number> {
+    // the files clients read live in this checkout, even a linked worktree (whose ledger is the main checkout's)
+    const given = args.one("root") || io.env[ENV_ROOT];
+    const root = given ? resolve(io.cwd, given) : findRepoRoot(io.cwd);
+    if (!root) {
+      io.err(`${NO_REPO_MESSAGE}\n`);
+      return 2;
+    }
+    if (!existsSync(root)) {
+      io.err(`error: ${root} does not exist\n`);
+      return 2;
+    }
+    const client = args.one("client") ?? "claude";
+    if (client !== "claude" && client !== "codex" && client !== "all") throw new UsageError("init --client accepts claude, codex or all");
+    const setup = new ProjectSetup(root, { client: client as SetupClient, shared: args.has("shared"), path: io.env.PATH ?? io.env.Path, claudeConfig: io.env.CLAUDE_CONFIG_DIR || join(io.env.HOME ?? io.env.USERPROFILE ?? homedir(), ".claude"), platform: process.platform });
+    let changes;
+    try {
+      changes = args.has("dry-run") ? setup.plan() : await setup.apply(root);
+    } catch (error) {
+      if (!(error instanceof SetupError)) throw error;
+      io.err(`error: ${error.message}\n`);
+      return 1;
+    }
+    const verb = { create: args.has("dry-run") ? "would create" : "created", update: args.has("dry-run") ? "would update" : "updated", unchanged: "unchanged" } as const;
+    const lines = changes.map((c) => `${verb[c.action].padEnd(13)}${c.path} — ${c.note}`);
+    const server = `npx -y ${PACKAGE_NAME}`;
+    const plugin = changes.some((c) => c.plugin)
+    if (client !== "codex" && !plugin) lines.push("", `Claude Code: connect the server once if you have not (claude mcp add --transport stdio --scope local ${MCP_SERVER_NAME} -- ${server}); new sessions pick up the hooks.`);
+    if (client !== "claude") lines.push("", `Codex: add the server (codex mcp add ${MCP_SERVER_NAME} -- ${server}) and trust the two hooks in /hooks; Codex skips hooks it has not been told to trust.`);
+    if (setup.cli !== CLI_NAME) lines.push("", `The hooks run ${setup.cli}. Install it once (npm install -g ${PACKAGE_NAME}) so they start without npx resolving the package each time, then run init again: it switches them over.`);
+    io.out(`${lines.join("\n")}\n`);
     return 0;
   }
 }

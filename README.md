@@ -20,13 +20,16 @@ Node 20+. In your project:
 
 ```sh
 claude mcp add --transport stdio --scope local kipu -- npx -y @hundredeuk2/kipu-mcp
+npx -y --package @hundredeuk2/kipu-mcp kipu init
 ```
 
-Codex, Claude Desktop, sharing it with your team, and the Claude Code plugin (which adds a summary at session start and a check before the agent stops): [docs/install.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md).
+`kipu init` tells your agent to use it and keeps it in front of the agent: it adds the block below to `CLAUDE.md`, and hooks that put a summary in front of the agent when a session starts (the hook runs again after a compaction) and check, before the agent stops, that this session's commits are recorded. It changes only what is missing; `--dry-run` shows what it would do, `--client codex` or `all` sets Codex up too.
+
+Codex, Claude Desktop, sharing it with your team, and the Claude Code plugin: [docs/install.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/install.md).
 
 ## Tell your agent
 
-Ask once: *"Use kipu to record what we're working on and the next step, record decisions as we go, and resume from them next session."* To make it stick, add this to your project's `CLAUDE.md` or `AGENTS.md` (also in `examples/AGENTS-snippet.md`):
+`kipu init` puts this in your project's `CLAUDE.md` (Codex: `AGENTS.md`; also in `examples/AGENTS-snippet.md`). Without it, ask once: *"Use kipu to record what we're working on and the next step, record decisions as we go, and resume from them next session."*
 
 ```markdown
 ## Work-context ledger (kipu)
