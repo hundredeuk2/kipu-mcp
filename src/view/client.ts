@@ -1,4 +1,4 @@
-// Offline interactions: record values enter the DOM only through textContent.
+// The map page's interactions: record values enter the DOM only through textContent.
 export const clientScript=String.raw`
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};

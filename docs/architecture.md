@@ -17,7 +17,7 @@ kipu is written as small objects with one job each, so a new rule, tool, command
 | hooks (`src/hook`) | `AgentHook` → `SessionStartHook`, `StopHook` | the event; the base guarantees a hook never throws |
 | map (`src/live`) | `MapReader`; `MapRenderer` → `HtmlMapRenderer`, `RowsMapRenderer` | how the map is drawn |
 
-The map's layout and label code (`src/view/layout.ts`, `labels.ts`) stays as self-contained functions on purpose: the browser page runs the same source, inlined.
+The map's layout and label code (`src/view/layout.ts`, `labels.ts`) stays as self-contained functions on purpose: the map page runs the same source, inlined.
 
 ## Package layout
 
@@ -25,5 +25,5 @@ The map's layout and label code (`src/view/layout.ts`, `labels.ts`) stays as sel
 - `src/mcp` — the stdio server; imports only `core` (checked by a test). Exported as `@hundredeuk2/kipu-mcp/mcp` with its own bin, so the server can also be shipped alone: copy `dist/core`, `dist/mcp`, `dist/name.js` (a test does exactly this and runs it).
 - `src/cli` — the CLI; imports `core` and `hook`.
 - `src/hook` — the session-start and Stop hooks, run through the CLI.
-- `src/live` — the map for hosts that show it live: `map.ts` (the one read every host asks: map or "unchanged" by ledger version) and the one-window live server that picks the project and serves it in a frame.
+- `src/live` — `map.ts`, the one read every panel asks: the map, or "unchanged" by ledger version.
 - `integrations` — prototype hosts beside the product (Orca sidebar panel, Claude Code pane); not part of the published package.

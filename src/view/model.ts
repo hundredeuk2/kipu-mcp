@@ -13,7 +13,7 @@ export const graphSchema = z.object({
 export type GoalGraph = z.infer<typeof graphSchema>;
 export type Filter = 'all' | 'active' | 'decisions';
 
-/** Self-contained so the exact same projection runs in the offline browser and unit tests. */
+/** Self-contained so the exact same projection runs in the map page and unit tests. */
 export function projectGraph(g:GoalGraph, filter:Filter, expanded:string[], now=Date.now()) {
   const supported=new Set(['work_created','status_changed','next_changed','parent_changed','decision_recorded','decision_superseded','purpose_changed','replaced_by_changed','top_level_changed']);
   const works=new Map(g.works.map(w=>[w.id,w]));

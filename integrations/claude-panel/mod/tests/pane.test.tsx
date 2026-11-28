@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { visibleRows } from '../hooks/register.tsx'
 import shop from './shop.ts'
 
 // A synthetic project (shop: product → cart, search) as `kipu map --format rows` prints it; no real ledger is read.
@@ -68,4 +69,32 @@ test("another project's dist/cli/main.js is never run", async ($, on) => {
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /No kipu here/ })).toBeTruthy()
   await ui.unmount()
+})
+
+test('a project with no records says so instead of drawing an empty pane', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'goal-map' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('clock.every', () => ({ value: undefined }))
+  on('clock.now', () => ({ value: 0 }))
+  on('session.cwd', () => ({ value: '/work/empty' }))
+  on('process.run', (_, e) => {
+    if (e.argv[0] === 'kipu' && e.argv[1] === '--help') return { value: { exitCode: 0, stdout: 'kipu', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    const empty = { status: 'ok', version: 'e3b0c44298fc1c14', format: 'rows', root: 'empty', lanes: 0, rows: [], waiting: [] }
+    return { value: { exitCode: 0, stdout: JSON.stringify(empty), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/work/empty', surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'goal-map' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /No kipu records in this project yet/ })).toBeTruthy()
+  await ui.unmount()
+})
+
+test('folding next-action changes leaves no doubled straight connector rows', async () => {
+  const node = (kind: string) => ({ kind: 'node' as const, cells: [{ text: '●', lane: 0 }], node: { work: 'a', kind, label: kind, title: '', at: null, lane: 0, glyph: '●', head: false } })
+  const line = { kind: 'link' as const, cells: [{ text: '│', lane: 0 }] }
+  const rows = [node('work_current'), line, node('next_changed'), line, node('work_created')]
+  expect(visibleRows(rows, true).map(r => r.kind)).toEqual(['node', 'link', 'node'])
+  expect(visibleRows(rows, false)).toHaveLength(5)
 })

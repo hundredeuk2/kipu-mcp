@@ -1,7 +1,7 @@
-// The goal map for a host that shows it beside the product (the live window, an Orca sidebar panel, a pane beside
-// the Claude chat): "the map of this project, unless it has not changed since the version I already show". Every
-// host asks this one question, by HTTP (the live server) or by running the CLI (`map`), and only draws the answer.
-// How it is drawn is a MapRenderer: the map page for hosts with a web view, terminal rows for hosts without one.
+// The goal map for a panel beside the product (a pane beside the Claude chat, an Orca sidebar panel): "the map of
+// this project, unless it has not changed since the version I already show". Every panel asks this one question by
+// running the CLI (`map`) and only draws the answer.
+// How it is drawn is a MapRenderer: the map page for panels with a web view, terminal rows for panels without one.
 
 import { createHash } from "node:crypto";
 import { readdir, stat } from "node:fs/promises";
