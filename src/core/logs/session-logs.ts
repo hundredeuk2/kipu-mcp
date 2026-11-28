@@ -6,7 +6,7 @@ import { LedgerError } from "../errors.ts";
 import type { ProjectScope } from "../scope.ts";
 import { ClaudeCodeLogs } from "./claude-code.ts";
 import { CodexLogs } from "./codex.ts";
-import { logEnvFrom, type ListOptions, type Listing, type LogClient, type LogEnv, type Lookup, type SessionLogSource } from "./session-log.ts";
+import { logEnvFrom, type Compaction, type CompactionOptions, type ListOptions, type Listing, type LogClient, type LogEnv, type Lookup, type SessionLogSource } from "./session-log.ts";
 
 export class SessionLogs {
   readonly #sources: Map<string, SessionLogSource>;
@@ -40,5 +40,11 @@ export class SessionLogs {
 
   list(client: string, scope: ProjectScope | string, opts: ListOptions = {}): Promise<Listing> {
     return this.source(client).list(scope, opts);
+  }
+
+  /** Compactions of this project's sessions in every client, oldest first. */
+  async compactions(scope: ProjectScope | string, opts: CompactionOptions = {}): Promise<Compaction[]> {
+    const all = await Promise.all([...this.#sources.values()].map((s) => s.compactions(scope, opts)));
+    return all.flat().sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   }
 }

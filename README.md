@@ -103,7 +103,7 @@ An agent does the same through MCP:
 
 ## See the map
 
-The goal map lives in a pane beside the chat: newest record on top, one lane per goal, finished work merged back into its goal, and what waits for you on top. It redraws as the records change.
+The goal map lives in a pane beside the chat: newest record on top, one lane per goal, finished work merged back into its goal, what waits for you on top, and a dashed line where an agent's context was compacted (records above it were written from a summary). It redraws as the records change.
 
 ```sh
 cd "$KIPU" && npm link        # puts the kipu command on your PATH for the pane

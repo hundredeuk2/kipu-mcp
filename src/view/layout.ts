@@ -34,7 +34,10 @@ export function layoutGoalMap(g:GoalGraph, now=Date.now()) {
   const rootKey=[...groups.keys()].filter(k=>!works.get(k)?.parent||!works.has(works.get(k)!.parent!)).sort((a,b)=>Number(!!works.get(b)?.top_level_confirmed)-Number(!!works.get(a)?.top_level_confirmed)||Math.min(...nodes.filter(n=>groups.get(a)!.includes(n.work)).map(n=>n.order))-Math.min(...nodes.filter(n=>groups.get(b)!.includes(n.work)).map(n=>n.order)))[0];
   if(rootKey&&nodes.length){const first=Math.min(...nodes.map(n=>n.order));nodes.push({id:'start',work:rootKey,eventIndex:null,kind:'ledger_start',at:g.coverage?.ledger_started_at??null,order:first-1,x:0,y:0,current:false,uncertain:false});}
   const gaps=(g.activity??[]).filter(a=>!!g.coverage?.ledger_started_at&&a.date>=g.coverage.ledger_started_at.slice(0,10)&&a.commits>0&&a.ledger_events===0).map(a=>({date:a.date,order:Date.parse(a.date+'T12:00:00Z'),y:0}));
-  const ordered=[...nodes,...gaps].sort((a,b)=>a.order-b.order);
+  // where an agent's context was compacted, while the ledger existed: a marker row of its own, like a gap
+  const started=g.coverage?.ledger_started_at?Date.parse(g.coverage.ledger_started_at):-Infinity;
+  const compactions=(g.compactions??[]).map((c,index)=>({index,at:c.at,order:Date.parse(c.at),y:0})).filter(c=>c.order>=started);
+  const ordered=[...nodes,...gaps,...compactions].sort((a,b)=>a.order-b.order);
   const historyTop=LEFT;
   ordered.forEach((n,i)=>{n.y=historyTop+i*ROW;});
   // Lanes: each trunk (a goal and the goals that replaced it) and each side branch takes the leftmost lane that is
@@ -119,9 +122,10 @@ export function layoutGoalMap(g:GoalGraph, now=Date.now()) {
   for(const link of parentLinks){link.y1=bottom-link.y1;link.y2=bottom-link.y2;}
   for(const transition of transitions)transition.y=bottom-transition.y;
   for(const gap of gaps)gap.y=bottom-gap.y;
+  for(const c of compactions)c.y=bottom-c.y;
   // One label beside each work's latest point, not its undated origin.
   for(const head of heads){const latest=nodes.filter(n=>n.work===head.work).sort((a,b)=>b.order-a.order)[0]!;head.node=latest.id;head.x=latest.x;head.y=latest.y;}
 
   const textX=LEFT+Math.max(1,nextLane)*LANE;
-  return {nodes,edges,transitions,parentLinks,heads,gaps,mainGoals,lanes:Object.fromEntries([...lanes].map(([id,lane])=>[id,LEFT+lane*LANE])),laneWidth:LANE,left:LEFT,textX,width:Math.max(320,textX+640),height:Math.max(240,historyTop+ordered.length*ROW+LEFT),ignoredEvents:g.events.length-events.length};
+  return {nodes,edges,transitions,parentLinks,heads,gaps,compactions,mainGoals,lanes:Object.fromEntries([...lanes].map(([id,lane])=>[id,LEFT+lane*LANE])),laneWidth:LANE,left:LEFT,textX,width:Math.max(320,textX+640),height:Math.max(240,historyTop+ordered.length*ROW+LEFT),ignoredEvents:g.events.length-events.length};
 }

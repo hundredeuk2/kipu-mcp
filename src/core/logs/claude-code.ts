@@ -4,7 +4,7 @@
 import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { pathForms, type ProjectScope } from "../scope.ts";
-import { SessionLogSource, type ListOptions, type LogMessage, type Lookup, type Skipped } from "./session-log.ts";
+import { SessionLogSource, type Compaction, type CompactionOptions, type ListOptions, type LogMessage, type Lookup, type Skipped } from "./session-log.ts";
 
 // user-role lines the client writes itself: command echoes, reminders, background task results, peer agents, hook feedback
 const GENERATED = /^\s*<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|local-command-caveat|system-reminder|bash-input|bash-stdout|bash-stderr|task-notification|teammate-message)[\s>]|^Caveat: |^Stop hook feedback:|^\[Request interrupted by user/;
@@ -55,27 +55,8 @@ export class ClaudeCodeLogs extends SessionLogSource {
   }
 
   protected async collect(scope: ProjectScope, opts: ListOptions): Promise<{ messages: LogMessage[]; skipped: Skipped } | null> {
-    if (!(await this.exists(this.projects))) return null;
-    const prefixes = new Set<string>();
-    for (const r of scope.roots) for (const p of pathForms(r)) prefixes.add(ClaudeCodeLogs.projectDirName(p));
-    const files: Array<{ path: string; mtime: number }> = [];
-    for (const dir of await readdir(this.projects)) {
-      const full = join(this.projects, dir);
-      const names = (await readdir(full).catch(() => [] as string[])).filter((n) => n.endsWith(".jsonl"));
-      if (names.length === 0) continue;
-      // The folder name only narrows (a superset; each session's cwd decides below). It is built from the cwd as
-      // the client saw it, which can be an alias of the paths we know (/tmp vs /private/tmp), so a folder whose
-      // name matches none of them is judged by the cwd one of its sessions recorded.
-      if (![...prefixes].some((p) => dir === p || dir.startsWith(`${p}-`))) {
-        const cwd = await this.firstCwd(join(full, names[0]!));
-        if (!cwd || !scope.contains(cwd)) continue;
-      }
-      for (const name of names) {
-        const st = await stat(join(full, name)).catch(() => null);
-        if (st?.isFile()) files.push({ path: join(full, name), mtime: st.mtimeMs });
-      }
-    }
-    files.sort((a, b) => b.mtime - a.mtime);
+    const files = await this.sessionFiles(scope);
+    if (files === null) return null;
     const out: LogMessage[] = [];
     const skipped: Skipped = { unknownFormat: 0, noCwd: 0 };
     let sessions = 0;
@@ -97,6 +78,52 @@ export class ClaudeCodeLogs extends SessionLogSource {
       out.push(...scan.messages.filter((m) => m.role === "user"));
     }
     return { messages: out, skipped };
+  }
+
+  /** `compact_boundary` system lines: when, why (auto/manual) and the context size before and after. */
+  protected async gatherCompactions(scope: ProjectScope, opts: CompactionOptions): Promise<Compaction[] | null> {
+    const files = await this.sessionFiles(scope);
+    if (files === null) return null;
+    const out: Compaction[] = [];
+    for (const f of files) {
+      if (opts.since && f.mtime < opts.since.getTime()) break; // newest first: the rest are older
+      const cwd = await this.firstCwd(f.path);
+      if (!cwd || !scope.contains(cwd) || (opts.humanOnly && !scope.isHuman(cwd))) continue;
+      const session = basename(f.path, ".jsonl");
+      for await (const { obj } of this.jsonLines(f.path, (line) => line.includes('"compact_boundary"'))) {
+        if (!obj || this.str(obj.type) !== "system" || this.str(obj.subtype) !== "compact_boundary") continue;
+        const meta = this.rec(obj.compactMetadata) ?? {};
+        const trigger = this.str(meta.trigger);
+        const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+        out.push({ client: this.client, session, at: this.str(obj.timestamp), trigger: trigger === "auto" || trigger === "manual" ? trigger : null, tokens_before: num(meta.preTokens), tokens_after: num(meta.postTokens) });
+      }
+    }
+    return out;
+  }
+
+  /** This project's session files, newest first; null when there is no log folder. */
+  private async sessionFiles(scope: ProjectScope): Promise<Array<{ path: string; mtime: number }> | null> {
+    if (!(await this.exists(this.projects))) return null;
+    const prefixes = new Set<string>();
+    for (const r of scope.roots) for (const p of pathForms(r)) prefixes.add(ClaudeCodeLogs.projectDirName(p));
+    const files: Array<{ path: string; mtime: number }> = [];
+    for (const dir of await readdir(this.projects)) {
+      const full = join(this.projects, dir);
+      const names = (await readdir(full).catch(() => [] as string[])).filter((n) => n.endsWith(".jsonl"));
+      if (names.length === 0) continue;
+      // The folder name only narrows (a superset; each session's cwd decides below). It is built from the cwd as
+      // the client saw it, which can be an alias of the paths we know (/tmp vs /private/tmp), so a folder whose
+      // name matches none of them is judged by the cwd one of its sessions recorded.
+      if (![...prefixes].some((p) => dir === p || dir.startsWith(`${p}-`))) {
+        const cwd = await this.firstCwd(join(full, names[0]!));
+        if (!cwd || !scope.contains(cwd)) continue;
+      }
+      for (const name of names) {
+        const st = await stat(join(full, name)).catch(() => null);
+        if (st?.isFile()) files.push({ path: join(full, name), mtime: st.mtimeMs });
+      }
+    }
+    return files.sort((a, b) => b.mtime - a.mtime);
   }
 
   private classify(obj: Record<string, unknown>, session: string): LogMessage | null {

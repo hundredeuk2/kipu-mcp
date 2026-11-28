@@ -13,7 +13,7 @@ import type { ProjectScope } from "./scope.ts";
 import { DecisionService, type DecisionInput, type SupersedeInput } from "./services/decision-service.ts";
 import { Doctor } from "./services/doctor.ts";
 import { EvidenceFinder } from "./services/evidence-finder.ts";
-import { GitCommits, GoalGraphBuilder, type CommitSource, type GoalGraphOptions } from "./services/goal-graph-builder.ts";
+import { GitCommits, GoalGraphBuilder, LogCompactions, type CommitSource, type CompactionSource, type GoalGraphOptions } from "./services/goal-graph-builder.ts";
 import { ResumeService } from "./services/resume-service.ts";
 import { SearchService, type SearchInput } from "./services/search-service.ts";
 import { GitWorkCommits, SessionReview, type SessionReviewInput, type WorkCommitSource } from "./services/session-review.ts";
@@ -47,6 +47,8 @@ export interface LedgerParts {
   freshness?: FreshnessPolicy;
   fields?: FieldRules;
   commits?: CommitSource;
+  /** where sessions were compacted, for the map */
+  compactions?: CompactionSource;
   /** commits with their work trailers (WORK_TRAILER), for reviewing a session */
   workCommits?: WorkCommitSource;
 }
@@ -83,7 +85,7 @@ export class Ledger {
     this.#search = new SearchService(store, provenance);
     this.#resume = new ResumeService(store, provenance, freshness, clock);
     this.#doctor = new Doctor(store, freshness, scopes);
-    this.#graph = new GoalGraphBuilder(store, provenance, freshness, clock, parts.commits ?? new GitCommits(root));
+    this.#graph = new GoalGraphBuilder(store, provenance, freshness, clock, parts.commits ?? new GitCommits(root), parts.compactions ?? new LogCompactions(logs, scopes));
     this.#evidence = new EvidenceFinder(logs, scopes);
     this.#sessions = new SessionReview(store, parts.workCommits ?? new GitWorkCommits(), freshness);
   }

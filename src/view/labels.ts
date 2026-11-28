@@ -1,6 +1,7 @@
 import type { GoalGraph } from './model.ts';
 
 type LabelCopy = { ledgerStart:string; transitionMissing:string; currentRecord:string; kinds:Record<string,string> };
+type CompactionCopy = { clients:Record<string,string>; compactTriggers:Record<string,string>; tokens:string };
 
 /**
  * A map row's kind and title. Self-contained like layoutGoalMap: the browser runs this same source (render.ts
@@ -15,4 +16,11 @@ export function nodeLabel(node:{kind:string;work:string;eventIndex:number|null},
   const now=node.kind==='work_current'&&work&&!['done','dropped'].includes(work.status)?work.next_action:'';
   const title=node.kind==='ledger_start'?g.root:decision?.choice||replacement||now||(node.kind==='work_current'||node.kind==='work_created'?work?.purpose:event?.to)||work?.purpose||node.work;
   return {kind,title};
+}
+
+/** What a compaction row says after its kind: who, why and how much context was left ("Claude Code · automatic · 600k → 24k tokens"). Self-contained, inlined like nodeLabel. */
+export function compactionLabel(x:{client:string;trigger:string|null;tokens_before:number|null;tokens_after:number|null}, c:CompactionCopy) {
+  const size=(n:number)=>n>=1000?Math.round(n/1000)+'k':String(n);
+  const tokens=x.tokens_before!==null&&x.tokens_after!==null?size(x.tokens_before)+' → '+size(x.tokens_after)+' '+c.tokens:'';
+  return [c.clients[x.client]??x.client,x.trigger?c.compactTriggers[x.trigger]??x.trigger:'',tokens].filter(Boolean).join(' · ');
 }

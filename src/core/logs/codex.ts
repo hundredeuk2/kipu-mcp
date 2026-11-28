@@ -9,7 +9,8 @@
 import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { ProjectScope } from "../scope.ts";
-import { SessionLogSource, type ListOptions, type LogMessage, type Lookup, type Skipped } from "./session-log.ts";
+import { stat } from "node:fs/promises";
+import { SessionLogSource, type Compaction, type CompactionOptions, type ListOptions, type LogMessage, type Lookup, type Skipped } from "./session-log.ts";
 
 const INJECTED = /^\s*(<environment_context>|<user_instructions>|<permissions|<user_shell_command>|<turn_aborted>|# AGENTS\.md instructions)/;
 const TYPES = new Set(["session_meta", "response_item", "event_msg", "turn_context", "compacted"]);
@@ -93,6 +94,28 @@ export class CodexLogs extends SessionLogSource {
       }
     }
     return { messages: out, skipped };
+  }
+
+  /** `compacted` lines (one per compaction; Codex records no trigger or token counts there), in a person's sessions. */
+  protected async gatherCompactions(scope: ProjectScope, opts: CompactionOptions): Promise<Compaction[] | null> {
+    const files = await this.rollouts();
+    if (files === null) return null;
+    const out: Compaction[] = [];
+    for (const file of files.slice(0, 300)) {
+      try {
+        if (opts.since && (await stat(file)).mtimeMs < opts.since.getTime()) continue;
+        const meta = await this.meta(file);
+        if (meta === null || meta === "needs_zstd" || meta === "unknown" || !meta.cwd) continue;
+        if (!scope.contains(meta.cwd) || !meta.person || (opts.humanOnly && !scope.isHuman(meta.cwd))) continue;
+        const session = meta.id || CodexLogs.stem(file).slice(-36);
+        for await (const { obj } of this.jsonLines(file, (line) => line.includes('"compacted"'))) {
+          if (obj && this.str(obj.type) === "compacted") out.push({ client: this.client, session, at: this.str(obj.timestamp), trigger: null, tokens_before: null, tokens_after: null });
+        }
+      } catch {
+        // one unreadable rollout leaves out its marks, not the others
+      }
+    }
+    return out;
   }
 
   private classify(obj: Record<string, unknown>, session: string, n: number, meta: Meta): LogMessage | null {

@@ -93,6 +93,9 @@ const GraphV1 = z
     activity: z
       .array(z.object({ date: z.string().regex(/^\d{4}-\d\d-\d\d$/), commits: z.number().int().min(0), commits_linked: z.number().int().min(0), ledger_events: z.number().int().min(0) }).strict())
       .optional(),
+    compactions: z
+      .array(z.object({ at: stamp, client: z.enum(["claude-code", "codex"]), session: z.string(), trigger: z.enum(["auto", "manual"]).nullable(), tokens_before: z.number().int().min(0).nullable(), tokens_after: z.number().int().min(0).nullable() }).strict())
+      .optional(),
   })
   .strict();
 
@@ -780,5 +783,64 @@ describe("decisions carry their recorded alternatives", () => {
     expect(byId[b.decision.id]).toHaveLength(10);
     expect(byId[b.decision.id]![0]!.endsWith("…")).toBe(true);
     expect(Array.from(byId[b.decision.id]![0]!).length).toBeLessThanOrEqual(200);
+  });
+});
+
+describe("compactions: where an agent's context was compacted", () => {
+  async function world(start: string) {
+    const w = await makeWorld();
+    let t = Date.parse(start);
+    const clock = { set: (iso: string) => (t = Date.parse(iso)) };
+    const ledger = new Ledger(w.root, { logs: w.logs, now: () => new Date((t += 1000)) });
+    return { ...w, ledger, clock };
+  }
+
+  it("marks this project's compactions in both clients, only while the ledger existed", async () => {
+    const { ledger, clock } = await world("2026-11-20T09:00:00.000Z");
+    await ledger.setWorkContext({ work_id: "a", purpose: "A", top_level: true }, "cli");
+    clock.set("2026-11-23T09:00:00.000Z");
+    const g = await ledger.goalGraph({ activity: false });
+    expect(GraphV1.parse(g)).toEqual(g);
+    // the Claude Code session's manual /compact and this project's Codex rollout; the other project's rollout is not here
+    expect(g.compactions?.map((c) => [c.client, c.trigger, c.tokens_before, c.tokens_after])).toEqual([
+      ["claude-code", "manual", 180000, 12000],
+      ["codex", null, null, null],
+    ]);
+    expect(g.compactions?.[0]?.at).toBe(localIso("2026-11-20T10:08:00.000Z"));
+    expect((await ledger.goalGraph({ activity: false, compactions: false })).compactions).toBeUndefined();
+
+    const later = await world("2026-11-22T09:00:00.000Z");
+    await later.ledger.setWorkContext({ work_id: "a", purpose: "A", top_level: true }, "cli");
+    expect((await later.ledger.goalGraph({ activity: false })).compactions).toBeUndefined(); // both happened before it started
+  });
+
+  it("with human_session_paths, only the person's own sessions", async () => {
+    const { ledger, clock, root, base } = await world("2026-11-20T09:00:00.000Z");
+    await ledger.setWorkContext({ work_id: "a", purpose: "A", top_level: true }, "cli");
+    await writeFile(join(root, STORE_DIR, "config.json"), JSON.stringify({ human_session_paths: [join(base, "elsewhere")] }));
+    clock.set("2026-11-23T09:00:00.000Z");
+    expect((await ledger.goalGraph({ activity: false })).compactions).toBeUndefined();
+  });
+
+  it("draws a compaction as a dashed row across the map, with the lanes running through it", async () => {
+    const { ledger, clock, root } = await world("2026-11-20T09:00:00.000Z");
+    await ledger.setWorkContext({ work_id: "a", purpose: "A", top_level: true }, "cli");
+    await ledger.setWorkContext({ work_id: "b", purpose: "B", parent: "a" }, "cli");
+    clock.set("2026-11-23T09:00:00.000Z");
+    const { MapReader } = await import("../src/live/map.ts");
+    const map = await new MapReader(root, ledger).read({ format: "rows" });
+    if (map.status !== "ok" || map.format !== "rows") throw new Error("expected rows");
+    const rows = map.rows.filter((r) => r.node?.kind === "compaction");
+    expect(rows.map((r) => [r.node!.label, r.node!.title])).toEqual([
+      ["Context compacted", "Codex"],
+      ["Context compacted", "Claude Code · manual · 180k → 12k tokens"],
+    ]);
+    for (const r of rows) {
+      expect(r.cells.some((c) => c.text === "┄")).toBe(true);
+      expect(r.cells[0]!.text).toBe("│"); // the main goal's lane is not cut
+    }
+    const page = await new MapReader(root, ledger).read({ format: "html" });
+    if (page.status !== "ok" || page.format !== "html") throw new Error("expected html");
+    expect(page.html).toContain("where an agent’s context was compacted");
   });
 });

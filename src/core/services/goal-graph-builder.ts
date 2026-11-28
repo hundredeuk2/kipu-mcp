@@ -8,6 +8,9 @@ import { Briefs } from "../briefs.ts";
 import { readCommits, type CommitRead } from "../activity.ts";
 import { WRITE_LIMITS } from "../fields.ts";
 import type { FreshnessPolicy } from "../freshness.ts";
+import type { ScopeSource } from "../clock.ts";
+import type { Compaction } from "../logs/session-log.ts";
+import type { SessionLogs } from "../logs/session-logs.ts";
 import {
   activityByDay,
   isStoredTime,
@@ -18,6 +21,7 @@ import {
   workEvents,
   type ActivityDay,
   type GoalGraph,
+  type GraphCompaction,
   type GraphCoverage,
   type GraphDecision,
   type GraphEvent,
@@ -28,7 +32,7 @@ import type { SnapshotReader } from "../store/record-store.ts";
 import { safeQuote, truncate } from "../text.ts";
 
 /** Size limits (the newest are kept; coverage.truncated counts the rest) and the activity window. */
-export const GRAPH_LIMITS = { works: 500, decisions: 2000, events: 5000, activityDays: 30 };
+export const GRAPH_LIMITS = { works: 500, decisions: 2000, events: 5000, activityDays: 30, compactions: 200 };
 
 export interface GoalGraphOptions {
   limits?: Partial<typeof GRAPH_LIMITS>;
@@ -36,6 +40,8 @@ export interface GoalGraphOptions {
   activity?: boolean;
   /** git executable; tests point it at a missing one */
   gitBin?: string;
+  /** false skips reading the session logs for compactions */
+  compactions?: boolean;
 }
 
 /** Commits since a time, for the activity strip. */
@@ -55,19 +61,42 @@ export class GitCommits implements CommitSource {
   }
 }
 
+/** Where this project's sessions were compacted, since a time. */
+export interface CompactionSource {
+  read(since: Date): Promise<Compaction[]>;
+}
+
+/** From the session logs; with human_session_paths set, only the person's own sessions (not agents it started). */
+export class LogCompactions implements CompactionSource {
+  readonly #logs: SessionLogs;
+  readonly #scopes: ScopeSource;
+
+  constructor(logs: SessionLogs, scopes: ScopeSource) {
+    this.#logs = logs;
+    this.#scopes = scopes;
+  }
+
+  read(since: Date): Promise<Compaction[]> {
+    const scope = this.#scopes.scope();
+    return this.#logs.compactions(scope, { since, humanOnly: scope.human !== null });
+  }
+}
+
 export class GoalGraphBuilder {
   readonly #store: SnapshotReader & { readonly root: string };
   readonly #provenance: ProvenanceJudge;
   readonly #freshness: FreshnessPolicy;
   readonly #clock: Clock;
   readonly #commits: CommitSource;
+  readonly #compactions: CompactionSource;
 
-  constructor(store: SnapshotReader & { readonly root: string }, provenance: ProvenanceJudge, freshness: FreshnessPolicy, clock: Clock, commits: CommitSource) {
+  constructor(store: SnapshotReader & { readonly root: string }, provenance: ProvenanceJudge, freshness: FreshnessPolicy, clock: Clock, commits: CommitSource, compactions: CompactionSource) {
     this.#store = store;
     this.#provenance = provenance;
     this.#freshness = freshness;
     this.#clock = clock;
     this.#commits = commits;
+    this.#compactions = compactions;
   }
 
   async build(opts: GoalGraphOptions = {}): Promise<GoalGraph> {
@@ -174,6 +203,16 @@ export class GoalGraphBuilder {
       else coverage.activity_unavailable = read.reason;
     }
 
+    // compactions while the ledger has existed: before it there is nothing on the map to mark
+    let compactions: GraphCompaction[] = [];
+    if (opts.compactions !== false && Number.isFinite(firstRecord)) {
+      const read = await this.#compactions.read(new Date(firstRecord)).catch(() => []);
+      compactions = read
+        .filter((c) => Date.parse(c.at) >= firstRecord && Date.parse(c.at) <= this.#clock.now().getTime())
+        .slice(-limits.compactions)
+        .map((c) => ({ ...c, at: localIso(c.at) }));
+    }
+
     return {
       version: GOAL_GRAPH_VERSION,
       minor: GOAL_GRAPH_MINOR,
@@ -206,6 +245,7 @@ export class GoalGraphBuilder {
       events: keptEvents.map(({ ms: _ms, ...e }) => e),
       coverage,
       ...(activity ? { activity } : {}),
+      ...(compactions.length ? { compactions } : {}),
     };
   }
 }
