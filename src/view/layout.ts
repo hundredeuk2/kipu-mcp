@@ -6,7 +6,9 @@ export function layoutGoalMap(g:GoalGraph, now=Date.now()) {
   const ROW=32,LANE=24,LEFT=56;
   const known=new Set(['work_created','status_changed','next_changed','parent_changed','decision_recorded','decision_superseded','purpose_changed','replaced_by_changed','top_level_changed']);
   const works=new Map(g.works.map(w=>[w.id,w]));
-  const events=g.events.map((e,index)=>({e,index})).filter(r=>known.has(r.e.kind)&&works.has(r.e.work));
+  // a goal link or top-level mark set in the call that created the work is part of its creation: no row of its own
+  const atCreation=(e:GoalGraph['events'][number])=>{const w=works.get(e.work);return !!w&&((e.kind==='parent_changed'&&!e.from)||(e.kind==='top_level_changed'&&(!e.from||e.from==='false')))&&Math.abs(Date.parse(e.at)-Date.parse(w.created_at))<=5000;};
+  const events=g.events.map((e,index)=>({e,index})).filter(r=>known.has(r.e.kind)&&works.has(r.e.work)&&!atCreation(r.e));
   const outgoing=new Map<string,string>();
   for(const w of g.works)if(w.status==='dropped'&&w.replaced_by&&works.has(w.replaced_by)&&w.replaced_by!==w.id)outgoing.set(w.id,w.replaced_by);
   const terminal=(id:string)=>{const seen=new Set<string>();while(outgoing.has(id)&&!seen.has(id)){seen.add(id);id=outgoing.get(id)!;}return id;};

@@ -29,7 +29,7 @@ A project with no records says so instead of drawing an empty pane.
 
 ## Reading the map
 
-It reads like a git graph: newest record on top, one row per record with its time and text on the right, one coloured lane per goal.
+It reads like a git graph: newest record on top, one row per record with its time and text on the right, one coloured lane per goal. A goal link or top-level mark set in the call that created the work belongs to its creation row; one set later keeps a row of its own.
 
 | mark | meaning |
 |---|---|

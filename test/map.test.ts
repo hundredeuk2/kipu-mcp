@@ -57,7 +57,9 @@ describe("map: one read for every host that shows the goal map beside the produc
     // no branch at all, still a line between every two records
     for (let k = 1; k < nodeRows.length; k++) expect(nodeRows[k]! - nodeRows[k - 1]!).toBe(2);
     const between = (label: string) => map.rows[map.rows.findIndex((r) => r.node?.label === label) + 1]!.cells[0]!.text;
-    expect(between("Top-level confirmation changed")).toBe("│"); // written with the work in one call: not "not yet recorded"
+    expect(between("Next action changed")).toBe("│"); // after the work was recorded: solid
+    // the top-level mark set in the creating call is part of the creation: no row of its own
+    expect(map.rows.some((r) => r.node?.label === "Top-level confirmation changed")).toBe(false);
     expect(between("Work created")).toBe("┆"); // before the work existed, from the ledger's start
   });
 
@@ -87,5 +89,20 @@ describe("map: one read for every host that shows the goal map beside the produc
     expect(JSON.parse((await run([], outside)).stdout)).toEqual({ status: "no_project" });
     await expect(run(["--format", "svg"], world.root)).rejects.toThrow();
     await expect(run(["--format", "html"], world.root)).rejects.toThrow(); // the map page is gone: panels draw rows
+  });
+
+  it("a goal link set when the work is created is part of the creation; one set later keeps its row", async () => {
+    const world = await makeWorld({ logs: false });
+    let t = Date.parse("2026-11-28T09:00:00.000Z");
+    const ledger = new Ledger(world.root, { logs: world.logs, now: () => new Date((t += 1000)) });
+    await ledger.setWorkContext({ work_id: "goal", purpose: "목표", top_level: true }, "cli");
+    await ledger.setWorkContext({ work_id: "child", purpose: "함께 만든 하위", parent: "goal" }, "cli");
+    await ledger.setWorkContext({ work_id: "late", purpose: "나중에 묶인 하위" }, "cli");
+    t += 3_600_000;
+    await ledger.setWorkContext({ work_id: "late", parent: "goal", reason: "목표 아래로" }, "cli");
+    const map = await new MapReader(world.root, ledger).read({ format: "rows" });
+    if (map.status !== "ok") throw new Error("expected rows");
+    const links = map.rows.filter((r) => r.node?.label === "Parent link changed").map((r) => r.node!.work);
+    expect(links).toEqual(["late"]);
   });
 });
