@@ -15,6 +15,8 @@ import { safeQuote } from "../text.ts";
 /** How many history entries and decisions in force of a work are shown, newest kept. */
 const HISTORY_SHOWN = 20;
 const DECISIONS_SHOWN = 20;
+/** How many replacements on each side of the opened decision are shown. */
+const CHAIN_EACH_SIDE = 10;
 
 export interface ChainLink {
   id: string;
@@ -40,8 +42,10 @@ export interface DecisionDetail {
   created_at: string;
   client: string;
   evidence: Array<{ client: string; session: string | null; message: string | null; quote: string }>;
-  /** the replacements this decision belongs to, oldest first, itself included */
+  /** the replacements this decision belongs to, oldest first, itself included (up to 10 on each side) */
   chain: ChainLink[];
+  /** replacements beyond those shown, before and after it */
+  chain_omitted: { before: number; after: number };
 }
 
 export interface WorkDetail {
@@ -65,6 +69,9 @@ export interface WorkDetail {
 
 export type RecordDetailResult = DecisionDetail | WorkDetail;
 
+/** Which kind of record an id names, when a work and a decision could share it. */
+export type RecordKind = "decision" | "work";
+
 export class RecordDetail {
   readonly #store: SnapshotReader;
   readonly #provenance: ProvenanceJudge;
@@ -74,26 +81,31 @@ export class RecordDetail {
     this.#provenance = provenance;
   }
 
-  /** The decision or work with this id, or null when there is none. */
-  async show(id: string): Promise<RecordDetailResult | null> {
+  /**
+   * The decision or work with this id, or null when there is none. A work and a decision can share an id (a work may
+   * be named anything): then `kind` says which, and without it the answer is refused rather than guessed.
+   */
+  async show(id: string, kind?: RecordKind): Promise<RecordDetailResult | null> {
     if (!isSafeId(id)) LedgerError.invalid("id is not a valid id");
     const snap = await this.#store.load();
     const reading = this.#provenance.reading();
-    const d = snap.decisions.get(id);
+    const d = kind === "work" ? undefined : snap.decisions.get(id);
+    if (d && kind === undefined && snap.work.has(id)) LedgerError.invalid(`both a work and a decision have id ${id}; say which (kind "work" or "decision")`);
     if (d) {
       const isCurrent = (x: DecisionRecord) => !(snap.successor.has(x.id) || x.status === "superseded");
       const link = (x: DecisionRecord): ChainLink => ({ id: x.id, choice: Briefs.clip(x.choice, WRITE_LIMITS.choice), status: isCurrent(x) ? "current" : "superseded", created_at: localIso(x.created_at) });
-      // walk back through what it replaced, then forward through what replaced it; a hand-made loop stops
-      const chain: ChainLink[] = [link(d)];
+      // walk back through what it replaced, then forward through what replaced it, both over the store's resolved
+      // links (either side of a link may be the one written); a hand-made loop stops
+      const before = new Map([...snap.successor].map(([old, next]) => [next, old]));
+      const prev = (x: DecisionRecord) => snap.decisions.get(before.get(x.id) ?? x.supersedes);
+      const next = (x: DecisionRecord) => snap.decisions.get(snap.successor.get(x.id) ?? x.superseded_by);
+      const older: DecisionRecord[] = [];
+      const newer: DecisionRecord[] = [];
       const seen = new Set([d.id]);
-      for (let back = snap.decisions.get(d.supersedes); back && !seen.has(back.id); back = snap.decisions.get(back.supersedes)) {
-        seen.add(back.id);
-        chain.unshift(link(back));
-      }
-      for (let next = snap.decisions.get(snap.successor.get(d.id) ?? d.superseded_by); next && !seen.has(next.id); next = snap.decisions.get(snap.successor.get(next.id) ?? next.superseded_by)) {
-        seen.add(next.id);
-        chain.push(link(next));
-      }
+      for (let x = prev(d); x && !seen.has(x.id); x = prev(x)) (seen.add(x.id), older.unshift(x));
+      for (let x = next(d); x && !seen.has(x.id); x = next(x)) (seen.add(x.id), newer.push(x));
+      const chain: ChainLink[] = [...older.slice(-CHAIN_EACH_SIDE), d, ...newer.slice(0, CHAIN_EACH_SIDE)].map(link);
+      const chain_omitted = { before: Math.max(0, older.length - CHAIN_EACH_SIDE), after: Math.max(0, newer.length - CHAIN_EACH_SIDE) };
       return {
         kind: "decision",
         id: d.id,
@@ -110,9 +122,10 @@ export class RecordDetail {
         client: d.client,
         evidence: d.evidence.slice(0, 5).map((e) => ({ client: e.client, session: e.session || null, message: e.message || null, quote: safeQuote(e.quote) })),
         chain,
+        chain_omitted,
       };
     }
-    const w = snap.work.get(id);
+    const w = kind === "decision" ? undefined : snap.work.get(id);
     if (!w) return null;
     const history = w.history.slice(-HISTORY_SHOWN).map((h) => ({ at: localIso(h.at), field: h.field, from: Briefs.clip(h.from, WRITE_LIMITS.item), to: Briefs.clip(h.to, WRITE_LIMITS.item), reason: Briefs.clip(h.reason, WRITE_LIMITS.status_reason) }));
     // the newest in force, and provenance (which may read session logs) worked out only for those shown

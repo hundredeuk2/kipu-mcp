@@ -22,8 +22,8 @@ const view = atom({ plugin: 'ledger-map', key: 'view' } as const, { status: 'non
 const folded = atom({ plugin: 'ledger-map', key: 'folded' } as const, true)
 const offset = atom({ plugin: 'ledger-map', key: 'offset' } as const, 0)
 const detail = atom({ plugin: 'ledger-map', key: 'detail' } as const, { status: 'closed' } as Detail, { shape: 'detail-1' })
-/** at most this many lines of an opened record, so the map keeps some room */
-const DETAIL_LINES = 14
+/** the first line of the opened record shown, paged with n/p */
+const detailStart = atom({ plugin: 'ledger-map', key: 'detailStart' } as const, 0)
 
 type MapAnswer =
   | { status: 'unchanged'; version: string }
@@ -100,15 +100,17 @@ function closeDetail($: EngineInterface) {
 }
 
 /** Open one record above the map: what `kipu show <ref>` prints, or why it could not be read. The last row opened wins. */
-async function openDetail($: EngineInterface, ref: string) {
+async function openDetail($: EngineInterface, ref: string, kind: 'decision' | 'work' | undefined) {
   const seq = ++detailSeq
   try {
     const cwd = await $.session.cwd()
     const command = await mapCommand($, cwd)
     if (!command) return
-    const ran = await $.process.run([...command, 'show', ref], { cwd, timeoutMs: 20_000 })
+    const ran = await $.process.run([...command, 'show', ref, ...(kind ? ['--kind', kind] : [])], { cwd, timeoutMs: 20_000 })
     const out = ran.exitCode === 0 ? ran.stdout : ran.stderr || `exit ${ran.exitCode}`
-    if (seq === detailSeq) await update($, detail, () => ({ status: 'open', ref, lines: out.trimEnd().split('\n') }))
+    if (seq !== detailSeq) return
+    await update($, detailStart, () => 0)
+    await update($, detail, () => ({ status: 'open', ref, lines: out.trimEnd().split('\n') }))
   } catch (error) {
     if (seq === detailSeq) await update($, detail, () => ({ status: 'open', ref, lines: [`Could not open ${ref}: ${String(error).slice(0, 200)}`] }))
   }
@@ -180,9 +182,11 @@ export const register: Register = on => {
 
     const isFolded = await read($, folded)
     const opened = await read($, detail)
-    // a long record keeps its first lines and says how many more there are
+    // an opened record takes up to half the pane and pages with n/p; long lines wrap rather than being cut
     const all = opened.status === 'open' ? opened.lines : []
-    const lines = all.length > DETAIL_LINES ? [...all.slice(0, DETAIL_LINES - 1), `… ${all.length - DETAIL_LINES + 1} more line(s): kipu show ${opened.status === 'open' ? opened.ref : ''}`] : all
+    const window = Math.max(4, Math.floor(((e.viewport?.rows ?? 30) - 6) / 2))
+    const from = Math.min(await read($, detailStart), Math.max(0, all.length - window))
+    const lines = all.slice(from, from + window)
     // Folded: next-action changes stay in the work's own line; the map keeps creation, decisions, state and links.
     const rows = visibleRows(map.rows, isFolded)
     // what the person has to answer stays on top, whatever page of the map is shown
@@ -205,9 +209,12 @@ export const register: Register = on => {
             <Box>
               <Text weight="bold">{opened.ref} </Text>
               <Button key="close" hotkey="x" label="close" onPress={() => closeDetail($)} />
+              {all.length > window && <Text dimColor>{` lines ${from + 1}–${from + lines.length} of ${all.length} `}</Text>}
+              {from > 0 && <Button key="detail-prev" hotkey="p" label="▲ prev" onPress={() => update($, detailStart, s => Math.max(0, s - window))} />}
+              {from + window < all.length && <Button key="detail-next" hotkey="n" label="▼ next" onPress={() => update($, detailStart, s => s + window)} />}
             </Box>
             {lines.map((line, i) => (
-              <Text key={`d${i}`} wrap="truncate-end">
+              <Text key={`d${from + i}`} wrap="wrap">
                 {line}
               </Text>
             ))}
@@ -249,7 +256,7 @@ export const register: Register = on => {
           return (
             <Box key={`r${start + i}`}>
               {ref ? (
-                <Button key={`row:${start + i}`} plain onPress={() => openDetail($, ref)}>
+                <Button key={`row:${start + i}`} plain onPress={() => openDetail($, ref, row.node?.refKind)}>
                   {line}
                 </Button>
               ) : (

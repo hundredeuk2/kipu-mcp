@@ -29,7 +29,7 @@ export { DecisionCodec, RecordCodec, RecordError, WorkCodec } from "./store/code
 export { MarkdownRecordStore } from "./store/markdown-store.ts";
 export type { DecisionReader, DecisionWriter, RecordStore, SnapshotReader, Stored, StoreHousekeeping, WorkReader, WorkWriter } from "./store/record-store.ts";
 export { GitCommits, LogCompactions, type CommitSource, type CompactionSource } from "./services/goal-graph-builder.ts";
-export { RecordDetail, type ChainLink, type DecisionDetail, type RecordDetailResult, type WorkDetail } from "./services/record-detail.ts";
+export { RecordDetail, type ChainLink, type DecisionDetail, type RecordDetailResult, type RecordKind, type WorkDetail } from "./services/record-detail.ts";
 export { GitWorkCommits, SessionReview, type SessionReviewInput, type SessionReviewResult, type WorkCommitSource } from "./services/session-review.ts";
 export {
   GRAPH_LIMITS,

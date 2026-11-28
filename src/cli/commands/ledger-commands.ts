@@ -100,12 +100,14 @@ export class SearchCommand extends LedgerCommand {
 export class ShowCommand extends LedgerCommand {
   readonly name = "show";
   override readonly tool = "search_records";
-  readonly usage = ["show ID [--json]", "              one decision or work in full: reason, alternatives, evidence, replacements; or state and history"];
+  readonly usage = ["show ID [--kind work|decision] [--json]", "              one decision or work in full: reason, alternatives, evidence, replacements; or state and history"];
 
   protected async run(ledger: Ledger, args: CliArgs): Promise<CommandResult> {
     const id = args.positionals[1];
     if (!id) throw new UsageError("show needs a decision or work id");
-    const r = await ledger.show(id);
+    const kind = args.one("kind");
+    if (kind !== undefined && kind !== "work" && kind !== "decision") throw new UsageError("show --kind accepts work or decision");
+    const r = await ledger.show(id, kind);
     if (!r) throw new LedgerError(id.startsWith("d-") ? "unknown_decision" : "unknown_work", `no decision or work ${id}`);
     return { tool: this.tool, count: 1, json: r, text: ShowCommand.render(r) };
   }
@@ -122,7 +124,7 @@ export class ShowCommand extends LedgerCommand {
       add("files", r.refs.join(" · "));
       add("decided by", `${r.provenance} (${r.client}, ${r.created_at})`);
       for (const e of r.evidence) add("evidence", `${e.client}${e.session ? ` ${e.session}` : ""}${e.message ? ` / ${e.message}` : ""}${e.quote ? ` — "${e.quote}"` : ""}`);
-      if (r.chain.length > 1) add("chain", r.chain.map((c) => `${c.id === r.id ? "▸ " : ""}${c.choice} (${c.id}, ${c.status})`).join("  →  "));
+      if (r.chain.length > 1) add("chain", `${r.chain_omitted.before ? `(${r.chain_omitted.before} older)  →  ` : ""}${r.chain.map((c) => `${c.id === r.id ? "▸ " : ""}${c.choice} (${c.id}, ${c.status})`).join("  →  ")}${r.chain_omitted.after ? `  →  (${r.chain_omitted.after} newer)` : ""}`);
     } else {
       lines.push(`${r.id} · work ${r.status}`);
       add("purpose", r.purpose);

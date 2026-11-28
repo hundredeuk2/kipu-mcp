@@ -15,7 +15,7 @@ import { Doctor } from "./services/doctor.ts";
 import { EvidenceFinder } from "./services/evidence-finder.ts";
 import { GitCommits, GoalGraphBuilder, LogCompactions, type CommitSource, type CompactionSource, type GoalGraphOptions } from "./services/goal-graph-builder.ts";
 import { ResumeService } from "./services/resume-service.ts";
-import { RecordDetail, type RecordDetailResult } from "./services/record-detail.ts";
+import { RecordDetail, type RecordDetailResult, type RecordKind } from "./services/record-detail.ts";
 import { SearchService, type SearchInput } from "./services/search-service.ts";
 import { GitWorkCommits, SessionReview, type SessionReviewInput, type WorkCommitSource } from "./services/session-review.ts";
 import { WorkService, type SetWorkInput } from "./services/work-service.ts";
@@ -129,8 +129,8 @@ export class Ledger {
   }
 
   /** One decision or work in full (reason, alternatives, evidence, replacement chain; or state and history), or null. */
-  show(id: string): Promise<RecordDetailResult | null> {
-    return this.#detail.show(id);
+  show(id: string, kind?: RecordKind): Promise<RecordDetailResult | null> {
+    return this.#detail.show(id, kind);
   }
 
   resume(input: { work_id?: string }) {

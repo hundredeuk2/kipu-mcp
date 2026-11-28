@@ -14,6 +14,8 @@ export type MapNode = {
   waiting?: string
   /** the record behind the point, for `kipu show` (a decision's id, else its work's id) */
   ref?: string
+  /** which kind `ref` names (a work and a decision may share an id) */
+  refKind?: 'decision' | 'work'
 }
 
 export type MapRow = { kind: 'node' | 'link'; cells: MapCell[]; node?: MapNode | null }
@@ -36,6 +38,7 @@ declare module 'claude-code' {
       folded: boolean
       offset: number
       detail: Shaped<Detail>
+      detailStart: number
     }
   }
 }

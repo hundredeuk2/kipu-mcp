@@ -1,6 +1,7 @@
 // One record in full (Ledger.show, `kipu show`, search_records with an id): what a point on the map was.
 
 import { execFile } from "node:child_process";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
@@ -55,6 +56,32 @@ describe("one record in full", () => {
     expect(r.history.at(-1)).toMatchObject({ field: "next_action", to: "단계 21", reason: "진행 21" });
   });
 
+  it("a work and a decision sharing an id: kind says which, and without it the answer is refused", async () => {
+    const { ledger, ids } = await pay();
+    await ledger.setWorkContext({ work_id: ids[0]!, purpose: "같은 이름의 작업", top_level: true }, "cli");
+    await expect(ledger.show(ids[0]!)).rejects.toBeInstanceOf(LedgerError);
+    expect(await ledger.show(ids[0]!, "work")).toMatchObject({ kind: "work", purpose: "같은 이름의 작업" });
+    expect(await ledger.show(ids[0]!, "decision")).toMatchObject({ kind: "decision", choice: "Stripe" });
+    expect(await ledger.show("pay", "decision")).toBeNull();
+  });
+
+  it("a long chain shows ten on each side; a link written on one side only is still followed both ways", async () => {
+    const world = await makeWorld({ logs: false });
+    const ledger = new Ledger(world.root, { logs: world.logs });
+    await ledger.setWorkContext({ work_id: "w", purpose: "w", top_level: true }, "cli");
+    const ids = [(await ledger.recordDecision({ work_id: "w", choice: "c0", reason: "r", decided_by: "agent" }, "cli")).decision.id];
+    for (let i = 1; i < 25; i++) ids.push((await ledger.supersedeDecision({ old_id: ids.at(-1)!, choice: `c${i}`, reason: "r", change_reason: "c", decided_by: "agent" }, "cli")).decision.id);
+    const mid = await ledger.show(ids[12]!);
+    if (mid?.kind !== "decision") throw new Error("expected a decision");
+    expect(mid.chain).toHaveLength(21);
+    expect(mid.chain_omitted).toEqual({ before: 2, after: 2 });
+    // hand edit: the newer record forgets what it replaced, the older one still names it
+    const file = join(world.root, ".kipu", "decisions", `${ids[1]}.md`);
+    await writeFile(file, (await readFile(file, "utf8")).replace(/^supersedes: .*$/m, 'supersedes: ""'));
+    const second = await ledger.show(ids[1]!);
+    expect(second?.kind === "decision" && second.chain[0]!.id).toBe(ids[0]);
+  });
+
   it("a work with many decisions in force shows the newest 20 and says how many more", async () => {
     const world = await makeWorld({ logs: false });
     let t = Date.parse("2026-11-20T09:00:00.000Z");
@@ -89,5 +116,7 @@ describe("one record in full", () => {
     expect((await call(client, "search_records", { id: "nope" })).body).toMatchObject({ found: false });
     // id opens one record: search fields with it are refused rather than silently ignored
     expect(await call(client, "search_records", { id: ids[2], query: "Toss" })).toMatchObject({ isError: true, body: { error: "invalid_input" } });
+    expect((await call(client, "search_records", { id: "pay", kind: "work" })).body).toMatchObject({ found: true, record: { kind: "work" } });
+    expect((await run(["show", "pay", "--kind", "decision"]).catch((e: { code: number }) => e.code))).toBe(1);
   });
 });

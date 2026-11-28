@@ -128,12 +128,17 @@ test('Enter on a row opens that record above the map, as `kipu show` prints it, 
   expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeTruthy()
   await ui.press({ key: 'close' })
   expect(await ui.find({ type: 'Text', text: /purpose\s+장바구니/ })).toBeFalsy()
-  // a long record keeps its first lines and says how many more there are
+  // a long record pages: the first window, then n shows the rest, and the kind travels with the id
   map.rows[1]!.node!.ref = 'long'
+  map.rows[1]!.node!.refKind = 'work'
   await $.command.run({ command: 'goal-map' })
   await ui.press({ key: 'row:1' })
-  expect(await ui.find({ type: 'Text', text: /^line 12$/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^line 13$/ })).toBeFalsy()
-  expect(await ui.find({ type: 'Text', text: /7 more line\(s\): kipu show long/ })).toBeTruthy()
+  expect(runs).toContainEqual(['kipu', 'show', 'long', '--kind', 'work'])
+  expect(await ui.find({ type: 'Text', text: /^line 0$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^line 19$/ })).toBeFalsy()
+  expect(await ui.find({ type: 'Text', text: /lines 1–12 of 20/ })).toBeTruthy()
+  await ui.press({ key: 'detail-next' })
+  expect(await ui.find({ type: 'Text', text: /^line 19$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^line 0$/ })).toBeFalsy()
   await ui.unmount()
 })

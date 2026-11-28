@@ -80,6 +80,7 @@ export class SupersedeDecisionTool extends LedgerTool<typeof supersedeShape> {
 
 const searchShape = {
   id: z.string().max(64).optional().describe("open one decision or work in full by its id; not combined with the search fields"),
+  kind: z.enum(["work", "decision"]).optional().describe("only works or only decisions; with id, which one when a work and a decision share it"),
   query: z.string().max(200).optional(),
   path: z.string().max(300).optional(),
   work_id: z.string().max(64).optional(),
@@ -98,10 +99,11 @@ export class SearchRecordsTool extends LedgerTool<typeof searchShape> {
     if (args.id !== undefined) {
       const mixed = (["query", "path", "work_id", "include_history", "limit"] as const).filter((k) => args[k] !== undefined);
       if (mixed.length) LedgerError.invalid(`id opens one record; leave out ${mixed.join(", ")} (or search without id)`);
-      const record = await ledger.show(args.id);
+      const record = await ledger.show(args.id, args.kind);
       return { data: record ? { found: true, record } : { found: false, message: `no decision or work ${args.id}` }, count: record ? 1 : 0 };
     }
-    const data = await ledger.search(args);
+    const { id: _id, ...search } = args;
+    const data = await ledger.search(search);
     return { data, count: data.items.length };
   }
 }
