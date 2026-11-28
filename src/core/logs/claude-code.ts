@@ -123,7 +123,8 @@ export class ClaudeCodeLogs extends SessionLogSource {
             if (this.str(obj.type) === "assistant" && this.str(b.type) === "tool_use") {
               const name = this.str(b.name);
               // the shell's directory when the command ran (it follows `cd`), else where the session started
-              if (name === "Bash" || this.#writes.isWriteTool(name)) pending.set(this.str(b.id), { name, input: this.rec(b.input), cwd: this.str(obj.cwd) || cwd });
+              const id = this.str(b.id);
+              if (id && (name === "Bash" || this.#writes.isWriteTool(name))) pending.set(id, { name, input: this.rec(b.input), cwd: this.str(obj.cwd) || cwd });
             } else if (this.str(obj.type) === "user" && this.str(b.type) === "tool_result") {
               const call = pending.get(this.str(b.tool_use_id));
               if (!call) continue;

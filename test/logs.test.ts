@@ -278,6 +278,20 @@ describe("compactions in the session logs", () => {
         ...call("Bash", { command: `KIPU_ROOT=${other} kipu decide --work foreign-env --choice c` }),
         ...call("Bash", { command: `cd ${other} && kipu work set --id foreign-cd` }),
         ...call("mcp__kipu__record_decision", { work_id: "refused", choice: "c" }, false, "provenance_unverified"),
+        // a successful script whose kipu part may not have run, or wrote elsewhere: not read
+        ...call("Bash", { command: "true || kipu work set --id or-branch" }),
+        ...call("Bash", { command: "false && kipu work set --id skipped; true" }),
+        ...call("Bash", { command: "echo hi # ; kipu work set --id comment" }),
+        ...call("Bash", { command: "cat <<'EOF'\nkipu work set --id heredoc\nEOF" }),
+        ...call("Bash", { command: `(cd ${other} && kipu work set --id subshell)` }),
+        ...call("Bash", { command: `pushd ${other} && kipu work set --id pushd` }),
+        ...call("Bash", { command: "cd - && kipu work set --id cd-back" }),
+        ...call("Bash", { command: `export KIPU_ROOT=${other} && kipu work set --id exported` }),
+        ...call("Bash", { command: `KIPU_ROOT=${other}\nkipu work set --id assigned` }),
+        ...call("Bash", { command: "kipu work set --id $(cat id)" }),
+        ...call("Bash", { command: "kipu work set --id from-pipe | head" }),
+        // a flag-shaped value is the value of --purpose, not an --id: the generated id is the one written
+        ...call("Bash", { command: 'kipu work set --purpose "--id=flagged"' }, true, "created: w-flag (active) --id=flagged\n"),
         ...call("mcp__kipu__set_work_context", { work_id: "sidechain-work" }, true, "", { isSidechain: true }),
         line({ type: "system", subtype: "compact_boundary", uuid: "cb", timestamp: "2026-11-20T10:05:00.000Z", compactMetadata: { trigger: "auto", preTokens: 1.5, postTokens: -1 } }),
         line({ type: "system", subtype: "compact_boundary", uuid: "cb-side", isSidechain: true, timestamp: "2026-11-20T10:06:00.000Z", compactMetadata: { trigger: "auto" } }),
@@ -286,7 +300,7 @@ describe("compactions in the session logs", () => {
     const found = await SessionLogs.fromEnv(logs).compactions(root);
     expect(found).toHaveLength(1); // the subagent's own compaction is not this session's
     expect(found[0]).toMatchObject({ client: "claude-code", trigger: "auto", tokens_before: null, tokens_after: null }); // counts must be whole and >= 0
-    expect(found[0]!.wrote.works.sort()).toEqual(["auth", "pay", "w-made", "w-mcp"]);
+    expect(found[0]!.wrote.works.sort()).toEqual(["auth", "pay", "w-flag", "w-made", "w-mcp"]);
     expect(found[0]!.wrote.decisions).toEqual(["d-1"]);
   });
 

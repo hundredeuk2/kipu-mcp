@@ -1,10 +1,10 @@
 // The command line as flags and positionals: `--name value`, `--name=value`, boolean flags, and `--` to stop.
 
-import type { EvidenceInput } from "../core/index.ts";
+import { CLI_BOOLEAN_FLAGS, type EvidenceInput } from "../core/index.ts";
 
 export class UsageError extends Error {}
 
-const BOOLEAN_FLAGS = new Set(["json", "all", "fix", "help", "top-level", "no-activity", "no-compactions"]);
+const BOOLEAN_FLAGS = CLI_BOOLEAN_FLAGS;
 
 export class CliArgs {
   readonly positionals: string[];

@@ -1,4 +1,5 @@
 export * from "../name.ts";
+export { CLI_BOOLEAN_FLAGS } from "./cli-flags.ts";
 export { clientLabel, findRepoRoot, NO_REPO_MESSAGE, renderResume, resolveRoot, type ResumeResult } from "./context.ts";
 export { ACTIVITY_UNAVAILABLE, type ActivityUnavailable } from "./activity.ts";
 export {
