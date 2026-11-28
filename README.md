@@ -35,6 +35,7 @@ Codex, Claude Desktop, sharing it with your team, and the Claude Code plugin: [d
 ## Work-context ledger (kipu)
 - At the start of a task, call `resume_context` (or read what the session-start hook printed).
 - Keep the work item current with `set_work_context`: purpose, status (with a reason when it changes), next action.
+- When the user lists several things to do, record each right away as its own work item (`set_work_context` with `parent`), so none is forgotten.
 - When an important choice is made, call `record_decision`; when one changes, call `supersede_decision` with the reason.
 - Use `decided_by: "user"` only for choices the user stated, with evidence from `find_evidence`. Otherwise use `"agent"`.
 - Before changing something a decision covers, check `search_records` (by path or words).
@@ -53,7 +54,7 @@ The next session starts from what was recorded: `resume_context` returns the wor
 | `search_records` | find decisions by words, path or work — or open one in full by id: reason, alternatives, evidence, what replaced what |
 | `find_evidence` | your own recent messages, to cite when you made the call |
 
-The same operations as a CLI, and the map for a pane beside your agent: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md).
+`kipu watch` keeps the map on your terminal, beside the agent — Enter on a row opens that decision or work in full. The same operations as a CLI, and the map for a pane beside your agent: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md).
 
 ## What it keeps, and where
 

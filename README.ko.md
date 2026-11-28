@@ -35,6 +35,7 @@ Codex, Claude Desktop, 팀과 함께 쓰기, Claude Code 플러그인(세션 시
 ## Work-context ledger (kipu)
 - At the start of a task, call `resume_context` (or read what the session-start hook printed).
 - Keep the work item current with `set_work_context`: purpose, status (with a reason when it changes), next action.
+- When the user lists several things to do, record each right away as its own work item (`set_work_context` with `parent`), so none is forgotten.
 - When an important choice is made, call `record_decision`; when one changes, call `supersede_decision` with the reason.
 - Use `decided_by: "user"` only for choices the user stated, with evidence from `find_evidence`. Otherwise use `"agent"`.
 - Before changing something a decision covers, check `search_records` (by path or words).
@@ -53,7 +54,7 @@ Codex, Claude Desktop, 팀과 함께 쓰기, Claude Code 플러그인(세션 시
 | `search_records` | 단어, 경로, 작업으로 결정 찾기. id를 주면 그 기록 전체(이유, 다른 선택지, 근거, 교체 계보) |
 | `find_evidence` | 내가 정했다고 인용할 내 최근 메시지 |
 
-같은 일을 하는 CLI와 패널용 지도: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md) (영어).
+`kipu watch`를 에이전트 옆 터미널에서 실행하면 지도가 계속 갱신되고, 줄에서 Enter를 누르면 그 결정이나 작업을 자세히 볼 수 있습니다. 같은 일을 하는 CLI와 패널용 지도: [docs/cli.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/cli.md), [docs/goal-map.md](https://github.com/hundredeuk2/kipu-mcp/blob/main/docs/goal-map.md) (영어).
 
 ## 무엇을 어디에 남기나
 

@@ -1,6 +1,21 @@
 # The goal map
 
-The goal map is shown in a pane beside your agent, as terminal text, never in a separate window or a web page.
+The goal map is shown as terminal text — in your own terminal (`kipu watch`) or in a pane beside your agent — never in a separate window or a web page.
+
+## In a terminal: `kipu watch`
+
+Run `kipu watch` in your project, in a terminal split or tab beside the agent; it comes with the npm package, nothing else to install. It draws the same rows as the pane below, with what waits for you on top, and redraws when a record changes (it looks every 2 seconds, one look at a time; an unchanged record costs one look at the files) or the terminal is resized. It never draws more than the screen holds: what waits for you takes at most a quarter of it, a record at most half, and a graph with more lanes than columns is cut at the edge. Lanes are coloured as in the pane (24-bit colour when `COLORTERM` says so, else an approximation in 256 colours; `--no-color` or `NO_COLOR` for none).
+
+| Key | Does |
+|---|---|
+| ↑ ↓ (or `k` `j`) | move between rows that open a record (`›`) |
+| Enter | open that record in a framed box above the map (the row gets a `▸`); Enter again closes it |
+| `x` or Esc | close the record; `n` / `p` page through a long one |
+| `f` | show or fold the next-action changes |
+| PgUp / PgDn, `g` / `G` | page; first or last row |
+| `q` (or Ctrl-C) | quit, leaving the terminal as it was (also when the terminal is closed or the process is sent SIGTERM) |
+
+`kipu watch --once`, or output that is not a terminal (or `TERM=dumb`), prints the map once at the terminal's width (`COLUMNS`) and exits.
 
 ## The pane
 

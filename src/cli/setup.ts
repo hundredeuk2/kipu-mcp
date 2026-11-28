@@ -4,13 +4,15 @@
 
 import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { delimiter, dirname, join, relative, sep } from "node:path";
+import { execFileSync } from "node:child_process";
+import { delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { CLI_NAME, PACKAGE_NAME, PRODUCT_NAME } from "../name.ts";
 
 /** The block that tells an agent how to keep the ledger (also examples/AGENTS-snippet.md, kept equal by a test). */
 export const AGENT_INSTRUCTIONS = `## Work-context ledger (${PRODUCT_NAME})
 - At the start of a task, call \`resume_context\` (or read what the session-start hook printed).
 - Keep the work item current with \`set_work_context\`: purpose, status (with a reason when it changes), next action.
+- When the user lists several things to do, record each right away as its own work item (\`set_work_context\` with \`parent\`), so none is forgotten.
 - When an important choice is made, call \`record_decision\`; when one changes, call \`supersede_decision\` with the reason.
 - Use \`decided_by: "user"\` only for choices the user stated, with evidence from \`find_evidence\`. Otherwise use \`"agent"\`.
 - Before changing something a decision covers, check \`search_records\` (by path or words).
@@ -26,6 +28,8 @@ export interface SetupChange {
   note: string;
   /** the hooks were left to the enabled plugin */
   plugin?: boolean;
+  /** where to write when the file is outside the repository's folder (git's own info/exclude) */
+  absolute?: string;
 }
 
 export abstract class SetupStep {
@@ -246,6 +250,59 @@ export class ClaudeHooksStep extends HooksStep {
   }
 }
 
+/**
+ * Keep a personal file out of git: Claude Code's settings.local.json holds this person's hooks, and `git add -A`
+ * would commit it. When git does not ignore it already, a line goes in the repository's info/exclude — local to this
+ * clone, never committed. A file that is tracked already is left as it is and said so; without git, nothing.
+ */
+export class LocalIgnoreStep extends SetupStep {
+  readonly #file: string;
+
+  constructor(root: string, file: string) {
+    super(root);
+    this.#file = file;
+  }
+
+  /** whether the file is there now */
+  exists(): boolean {
+    return existsSync(join(this.root, this.#file));
+  }
+
+  #git(args: string[]): { ok: boolean; out: string } {
+    try {
+      return { ok: true, out: execFileSync("git", args, { cwd: this.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() };
+    } catch {
+      return { ok: false, out: "" };
+    }
+  }
+
+  plan(): SetupChange {
+    const exclude = this.#git(["rev-parse", "--git-path", "info/exclude"]);
+    if (!exclude.ok || !exclude.out) return { path: this.#file, action: "unchanged", note: "git could not read this repository: not added to its ignore list" };
+    const path = isAbsolute(exclude.out) ? exclude.out : join(this.root, exclude.out);
+    const rel = relative(this.root, path);
+    const shown = rel && !rel.startsWith("..") ? rel : path; // a linked worktree's is in the main checkout: say where
+    if (this.#git(["ls-files", "--error-unmatch", "--", this.#file]).ok) return { path: shown, action: "unchanged", note: `${this.#file} is tracked by git already; untrack it (git rm --cached) to keep it personal` };
+    if (this.#git(["check-ignore", "-q", "--", this.#file]).ok) return { path: shown, action: "unchanged", note: `${this.#file} already ignored` };
+    // a rule that re-includes it (!…) in a .gitignore outranks info/exclude: adding a line there would not help
+    const rule = this.#git(["check-ignore", "-v", "-n", "--no-index", "--", this.#file]).out.split("\t")[0] ?? "";
+    const pattern = rule.split(":").slice(2).join(":");
+    if (pattern.startsWith("!")) return { path: shown, action: "unchanged", note: `${this.#file} is not ignored: ${rule} re-includes it; change that rule to keep it out of git` };
+    let link = false;
+    try {
+      link = lstatSync(path).isSymbolicLink();
+    } catch {
+      // not there yet
+    }
+    if (link) return { path: shown, action: "unchanged", note: `${shown} is a link; not changed. Add ${this.#file} to it yourself to keep it out of git` };
+    const now = existsSync(path) ? readFileSync(path, "utf8") : null;
+    const line = `/${this.#file.split(sep).join("/")}`;
+    if (now?.split(/\r?\n/).includes(line)) return { path: shown, action: "unchanged", note: `${line} is in it, yet git does not ignore ${this.#file}: check your ignore rules` };
+    const content = `${now ?? ""}${now && !now.endsWith("\n") ? "\n" : ""}${line}\n`;
+    return { path: shown, absolute: path, action: now === null ? "create" : "update", content, note: `${this.#file} kept out of git (local to this clone)` };
+  }
+}
+
 export type SetupClient = "claude" | "codex" | "all";
 
 export interface SetupOptions {
@@ -270,7 +327,7 @@ export class ProjectSetup {
     const claude = opts.client !== "codex";
     const codex = opts.client !== "claude";
     this.#steps = [
-      ...(claude ? [new InstructionsStep(root, "CLAUDE.md"), ProjectSetup.#claudeHooks(root, opts, this.cli)] : []),
+      ...(claude ? [new InstructionsStep(root, "CLAUDE.md"), ProjectSetup.#claudeHooks(root, opts, this.cli), ...(opts.shared ? [] : [new LocalIgnoreStep(root, join(".claude", "settings.local.json"))])] : []),
       ...(codex ? [new InstructionsStep(root, "AGENTS.md"), new HooksStep(root, join(".codex", "hooks.json"), this.cli, "Codex")] : []),
     ];
   }
@@ -299,7 +356,13 @@ export class ProjectSetup {
   }
 
   plan(): SetupChange[] {
-    return this.#steps.map((s) => s.plan());
+    const changes: SetupChange[] = [];
+    for (const step of this.#steps) {
+      // the plugin keeps the hooks: no personal settings file is written, so there is nothing to keep out of git
+      if (step instanceof LocalIgnoreStep && changes.some((c) => c.plugin) && !step.exists()) continue;
+      changes.push(step.plan());
+    }
+    return changes;
   }
 
   /** Write every change; the plan is made first, so a file that cannot be read stops it before anything is written. */
@@ -307,7 +370,7 @@ export class ProjectSetup {
     const changes = this.plan();
     for (const c of changes) {
       if (c.action === "unchanged" || c.content === undefined) continue;
-      const path = join(root, c.path);
+      const path = c.absolute ?? join(root, c.path);
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, c.content);
     }
