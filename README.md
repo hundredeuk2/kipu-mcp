@@ -2,7 +2,7 @@
 
 **An MCP server that remembers what you decided with your AI agent — and shows it like `git log --graph`.**
 
-[한국어](https://github.com/hundredeuk2/kipu-mcp/blob/main/README.ko.md)
+[한국어](https://github.com/hundredeuk2/kipu-mcp/blob/main/README.ko.md) · [![kipu MCP server](https://glama.ai/mcp/servers/hundredeuk2/kipu-mcp/badges/score.svg)](https://glama.ai/mcp/servers/hundredeuk2/kipu-mcp)
 
 You accept AI suggestions fast. Hours later you can't say what you decided, why the plan changed, or which choice to go back to — and neither can the agent's next session. kipu keeps that record as plain Markdown in your repo and draws the map beside your agent.
 

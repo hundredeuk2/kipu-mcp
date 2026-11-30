@@ -2,7 +2,7 @@
 
 **AI 에이전트와 함께 정한 것을 기억하고, `git log --graph`처럼 보여 주는 MCP 서버.**
 
-[English](https://github.com/hundredeuk2/kipu-mcp/blob/main/README.md)
+[English](https://github.com/hundredeuk2/kipu-mcp/blob/main/README.md) · [![kipu MCP server](https://glama.ai/mcp/servers/hundredeuk2/kipu-mcp/badges/score.svg)](https://glama.ai/mcp/servers/hundredeuk2/kipu-mcp)
 
 AI를 다루다 보면 추천과 결과를 빨리빨리 받아들이느라, 내가 뭘 정했는지, 왜 계획이 바뀌었는지, 어디로 돌아가야 하는지 놓치기 쉽습니다. 다음 세션의 에이전트도 마찬가지입니다. kipu는 그 기록을 저장소 안에 Markdown으로 남기고, 에이전트 옆에 지도로 보여 줍니다. 이정표가 git graph처럼 같이 보이니, 어디까지 왔고 어느 결정으로 돌아가면 되는지 바로 보입니다.
 
